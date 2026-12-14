@@ -1,0 +1,4609 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>2D Карта Мира — Мобильная версия</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #2d4c1e;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            touch-action: none;
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+
+        #gameCanvas:active {
+            cursor: grabbing;
+        }
+
+        /* Мини-карта в правом нижнем углу */
+        .minimap-container {
+            position: fixed;
+            bottom: 14px;
+            right: 14px;
+            width: 132px;
+            height: 132px;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 2px solid rgba(255, 255, 255, 0.32);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+            background: #2f5220;
+            z-index: 12;
+        }
+
+        #minimap {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* Виртуальный джойстик в левом нижнем углу */
+        .joystick-zone {
+            position: fixed;
+            bottom: 24px;
+            left: 24px;
+            width: 132px;
+            height: 132px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.14);
+            border: 2px solid rgba(255, 255, 255, 0.32);
+            backdrop-filter: blur(4px);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+            z-index: 15;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: none;
+        }
+
+        .joystick-knob {
+            width: 54px;
+            height: 54px;
+            max-width: 100%;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #ffffff, #cfd8dc);
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+            pointer-events: none;
+            transform: translate(0px, 0px);
+            transition: transform 0.05s linear;
+        }
+
+        /* Кнопка удара прямо над мини-картой */
+        .attack-btn {
+            position: fixed;
+            bottom: 158px;
+            right: 26px;
+            width: 68px;
+            height: 68px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #ff7043, #d84315);
+            border: 3px solid rgba(255, 255, 255, 0.65);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+            color: #fff;
+            font-size: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 16;
+            cursor: pointer;
+            touch-action: manipulation;
+            transition: transform 0.08s ease;
+        }
+
+        .attack-btn:active {
+            transform: scale(0.9);
+        }
+
+        /* Кнопка действия "Есть" при приближении к еде */
+        .eat-action-btn {
+            position: fixed;
+            bottom: 162px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: linear-gradient(135deg, #7cb342, #558b2f);
+            color: #fff;
+            border: 2px solid #e6ee9c;
+            border-radius: 26px;
+            padding: 10px 22px;
+            font-size: 16px;
+            font-weight: 800;
+            letter-spacing: 0.4px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+            z-index: 18;
+            display: none;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            touch-action: manipulation;
+            animation: eatBtnBounce 1.1s infinite ease-in-out;
+        }
+
+        .eat-action-btn.visible {
+            display: flex;
+        }
+
+        .eat-action-btn:active {
+            transform: translateX(-50%) scale(0.92);
+        }
+
+        @keyframes eatBtnBounce {
+            0%, 100% { transform: translateX(-50%) scale(1); }
+            50% { transform: translateX(-50%) scale(1.06); }
+        }
+
+        /* Модальное окно ввода имени малыша */
+        .name-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.65);
+            backdrop-filter: blur(4px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            padding: 20px;
+        }
+
+        .name-modal.open {
+            display: flex;
+        }
+
+        .name-modal-card {
+            background: #1d2e17;
+            border: 2px solid #8bc34a;
+            border-radius: 20px;
+            padding: 22px 20px;
+            width: 100%;
+            max-width: 320px;
+            text-align: center;
+            color: #fff;
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6);
+        }
+
+        .name-modal-card h3 {
+            font-size: 18px;
+            margin-bottom: 8px;
+            color: #dcedc8;
+        }
+
+        .name-modal-card p {
+            font-size: 13px;
+            color: #aed581;
+            margin-bottom: 14px;
+        }
+
+        .name-modal-card input {
+            width: 100%;
+            padding: 11px 14px;
+            border-radius: 12px;
+            border: 1px solid #7cb342;
+            background: #121f0e;
+            color: #fff;
+            font-size: 16px;
+            text-align: center;
+            margin-bottom: 14px;
+            outline: none;
+        }
+
+        .name-modal-card button {
+            width: 100%;
+            padding: 11px;
+            border-radius: 12px;
+            border: none;
+            background: linear-gradient(135deg, #8bc34a, #558b2f);
+            color: #fff;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        /* Красная виньетка при низком HP (<= 10) */
+        .low-hp-overlay {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 25;
+            opacity: 0;
+            background: radial-gradient(circle at center, rgba(220, 0, 0, 0) 42%, rgba(210, 0, 0, 0.85) 100%);
+            transition: opacity 0.15s ease;
+        }
+
+        /* Атмосферный фильтр смены времени суток */
+        .day-night-overlay {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 14;
+            opacity: 0;
+            will-change: opacity, transform, background-image, background-color;
+            transition: background-color 0.35s linear, opacity 0.45s ease-in-out, box-shadow 0.35s linear;
+        }
+
+        /* Слой панических мыслей при HP < 3 */
+        .panic-thoughts-layer {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 26;
+            overflow: hidden;
+        }
+
+        .panic-thought {
+            position: absolute;
+            color: rgba(255, 225, 225, 0.78);
+            font-weight: 900;
+            text-transform: uppercase;
+            text-shadow: 0 2px 10px rgba(180, 0, 0, 0.9);
+            animation: panicFade 2.6s ease-out forwards;
+            white-space: nowrap;
+        }
+
+        @keyframes panicFade {
+            0% {
+                opacity: 0;
+                transform: scale(0.85) translateY(6px);
+            }
+            20% {
+                opacity: 0.85;
+                transform: scale(1) translateY(0px);
+            }
+            100% {
+                opacity: 0;
+                transform: scale(1.06) translateY(-18px);
+            }
+        }
+
+        /* Мобильные кнопки управления зумом и камерой */
+        .mobile-cam-controls {
+            position: fixed;
+            top: 14px;
+            left: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 20;
+        }
+
+        .mob-tool-btn {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            background: rgba(20, 35, 16, 0.86);
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            color: #fff;
+            font-size: 18px;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+
+        .mob-tool-btn:active {
+            transform: scale(0.92);
+            background: rgba(55, 90, 40, 0.92);
+        }
+
+        /* Счётчик дней в верхней части экрана */
+        .day-hud {
+            position: fixed;
+            top: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(20, 35, 16, 0.86);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 20px;
+            padding: 6px 14px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: #fff9c4;
+            font-weight: 800;
+            font-size: 14px;
+            z-index: 20;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        /* Индикатор еды (куриная ножка) в правом верхнем углу */
+        .food-hud {
+            position: fixed;
+            top: 14px;
+            right: 14px;
+            background: rgba(20, 35, 16, 0.86);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 20px;
+            padding: 6px 13px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: #fff;
+            font-weight: 800;
+            font-size: 16px;
+            z-index: 20;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+            pointer-events: none;
+        }
+
+        .food-hud.critical #foodValue {
+            color: #ff1744;
+            animation: foodPulse 0.65s infinite ease-in-out;
+        }
+
+        @keyframes foodPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.28); }
+        }
+
+        /* Панель критического голода (когда еда = 0) */
+        .starve-panel {
+            position: fixed;
+            top: 44%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            z-index: 40;
+            background: rgba(25, 5, 5, 0.88);
+            border: 2px solid #ff1744;
+            border-radius: 20px;
+            padding: 18px 22px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+        }
+
+        .starve-panel.visible {
+            display: flex;
+        }
+
+        .starve-text {
+            color: #ff5252;
+            font-size: 20px;
+            font-weight: 900;
+            letter-spacing: 0.6px;
+            text-align: center;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+        }
+
+        .starve-controls {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .starve-bar {
+            width: 170px;
+            height: 22px;
+            background: #2b0909;
+            border: 2px solid #ff8a80;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        .starve-bar-fill {
+            width: 35%;
+            height: 100%;
+            background: linear-gradient(90deg, #ff1744, #ff9100);
+            transition: width 0.05s linear;
+        }
+
+        .starve-mash-btn {
+            width: 54px;
+            height: 54px;
+            border: 2px solid #ffcdd2;
+            background: radial-gradient(circle at 35% 35%, #ff5252, #b71c1c);
+            color: #fff;
+            font-size: 24px;
+            font-weight: 900;
+            cursor: pointer;
+            box-shadow: 0 6px 16px rgba(255, 23, 68, 0.6);
+            animation: meltPulse 0.85s infinite ease-in-out;
+            touch-action: manipulation;
+        }
+
+        .starve-mash-btn:active {
+            transform: scale(0.88);
+        }
+
+        @keyframes meltPulse {
+            0%, 100% {
+                border-radius: 50% 46% 52% 48%;
+                transform: scale(1);
+            }
+            50% {
+                border-radius: 44% 54% 46% 54%;
+                transform: scale(1.08);
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Мобильные кнопки камеры и зума -->
+    <div class="mobile-cam-controls">
+        <button id="zoomInBtn" class="mob-tool-btn" type="button" aria-label="Приблизить">+</button>
+        <button id="zoomOutBtn" class="mob-tool-btn" type="button" aria-label="Отдалить">−</button>
+        <button id="centerCamBtn" class="mob-tool-btn" type="button" aria-label="К игроку">🎯</button>
+    </div>
+
+    <!-- Индикатор текущего дня -->
+    <div id="dayHud" class="day-hud">
+        <span>☀️</span>
+        <span id="dayValue">День 1</span>
+    </div>
+
+    <!-- Индикатор сытости (куриная ножка) -->
+    <div id="foodHud" class="food-hud">
+        <span>🍗</span>
+        <span id="foodValue">100</span>
+    </div>
+
+    <!-- Атмосферное освещение суток -->
+    <div id="dayNightOverlay" class="day-night-overlay"></div>
+
+    <!-- Эффект красного экрана и паники при низком HP -->
+    <div id="lowHpOverlay" class="low-hp-overlay"></div>
+    <div id="panicThoughtsLayer" class="panic-thoughts-layer"></div>
+
+    <!-- Панель критического голода (когда еда = 0) -->
+    <div id="starvePanel" class="starve-panel">
+        <div id="starveText" class="starve-text">ГРЫЗИ НОГУ</div>
+        <div class="starve-controls">
+            <div class="starve-bar">
+                <div id="starveBarFill" class="starve-bar-fill"></div>
+            </div>
+            <button id="starveMashBtn" class="starve-mash-btn" type="button">🦷</button>
+        </div>
+    </div>
+
+    <!-- Модальное окно ввода имени малыша -->
+    <div id="nameModal" class="name-modal">
+        <div class="name-modal-card">
+            <h3>🐒 Родился малыш!</h3>
+            <p>Он будет бегать за вами, помогать в бою и расти со временем.</p>
+            <input id="babyNameInput" type="text" maxlength="16" placeholder="Введите имя малыша..." />
+            <button id="saveBabyNameBtn" type="button">Назвать</button>
+        </div>
+    </div>
+
+    <!-- Виртуальный джойстик -->
+    <div id="joystickZone" class="joystick-zone">
+        <div id="joystickKnob" class="joystick-knob"></div>
+    </div>
+
+    <!-- Кнопка удара -->
+    <button id="attackBtn" class="attack-btn" type="button" aria-label="Удар">👊</button>
+
+    <!-- Кнопка действия: съесть еду рядом -->
+    <button id="eatActionBtn" class="eat-action-btn" type="button">🍌 Есть (+30)</button>
+
+    <!-- Мини-карта -->
+    <div class="minimap-container">
+        <canvas id="minimap"></canvas>
+    </div>
+
+    <!-- Основной игровой холст -->
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        /**
+         * Настройки и инициализация 2D-карты мира
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const minimapCanvas = document.getElementById('minimap');
+        const minimapCtx = minimapCanvas.getContext('2d');
+        const dayHud = document.getElementById('dayHud');
+        const dayValueEl = document.getElementById('dayValue');
+        const foodHud = document.getElementById('foodHud');
+        const foodValueEl = document.getElementById('foodValue');
+        const joystickZone = document.getElementById('joystickZone');
+        const joystickKnob = document.getElementById('joystickKnob');
+        const attackBtn = document.getElementById('attackBtn');
+        const eatActionBtn = document.getElementById('eatActionBtn');
+        const nameModal = document.getElementById('nameModal');
+        const babyNameInput = document.getElementById('babyNameInput');
+        const saveBabyNameBtn = document.getElementById('saveBabyNameBtn');
+        const lowHpOverlay = document.getElementById('lowHpOverlay');
+        const panicThoughtsLayer = document.getElementById('panicThoughtsLayer');
+        const dayNightOverlay = document.getElementById('dayNightOverlay');
+        const starvePanel = document.getElementById('starvePanel');
+        const starveTextEl = document.getElementById('starveText');
+        const starveBarFill = document.getElementById('starveBarFill');
+        const starveMashBtn = document.getElementById('starveMashBtn');
+
+        // Фоновый звук леса, звук ходьбы, звук поедания пищи и звук какашки
+        const FOREST_SOUND_URL = 'https://files.catbox.moe/ttoroe.mp3';
+        const WALK_SOUND_URL = 'https://files.catbox.moe/6vcgc5.mp3';
+        const EAT_SOUND_URL = 'https://files.catbox.moe/3q7ha1.mp3';
+        const POOP_SOUND_URL = 'https://files.catbox.moe/gvbh2v.mp3';
+        const BONUS_EAT_SOUND_URLS = [
+            'https://files.catbox.moe/li1lgb.mp3',
+            'https://files.catbox.moe/ymwdbg.mp3'
+        ];
+
+        const forestSound = new Audio(FOREST_SOUND_URL);
+        forestSound.crossOrigin = 'anonymous';
+        forestSound.loop = true;
+        forestSound.volume = 0.35;
+        let forestSoundStarted = false;
+
+        const playerWalkAudio = new Audio(WALK_SOUND_URL);
+        playerWalkAudio.crossOrigin = 'anonymous';
+        playerWalkAudio.loop = true;
+        playerWalkAudio.volume = 0.36;
+
+        const eatAudio = new Audio(EAT_SOUND_URL);
+        eatAudio.crossOrigin = 'anonymous';
+        eatAudio.volume = 0.65;
+
+        const poopAudio = new Audio(POOP_SOUND_URL);
+        poopAudio.crossOrigin = 'anonymous';
+        poopAudio.volume = 0.72;
+
+        const bonusEatAudios = BONUS_EAT_SOUND_URLS.map((url) => {
+            const audio = new Audio(url);
+            audio.crossOrigin = 'anonymous';
+            audio.volume = 0.7;
+            return audio;
+        });
+
+        let audioCtx = null;
+        let caveLowpassFilter = null;
+        let caveMasterGain = null;
+        let caveAudioDamp = 1.0;
+        const routedAudioElements = new WeakSet();
+
+        function getCaveDampMultiplier() {
+            // При нахождении в пещере звук приглушается на 70% от 100% (остаётся 0.30)
+            return Math.max(0.3, 1.0 - caveOverlayAlpha * 0.7);
+        }
+
+        function ensureCaveAudioChain() {
+            try {
+                if (!audioCtx) {
+                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContextClass) {
+                        audioCtx = new AudioContextClass();
+                    }
+                }
+                if (!audioCtx) return null;
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(() => {});
+                }
+                if (!caveLowpassFilter) {
+                    caveLowpassFilter = audioCtx.createBiquadFilter();
+                    caveLowpassFilter.type = 'lowpass';
+                    caveLowpassFilter.frequency.value = 22000;
+                    caveLowpassFilter.Q.value = 2.2;
+
+                    caveMasterGain = audioCtx.createGain();
+                    caveMasterGain.gain.value = 1.0;
+
+                    caveLowpassFilter.connect(caveMasterGain);
+                    caveMasterGain.connect(audioCtx.destination);
+                }
+                return caveLowpassFilter;
+            } catch (err) {
+                return null;
+            }
+        }
+
+        function routeHtmlAudioThroughCaveFilter(audioEl) {
+            if (!audioEl || routedAudioElements.has(audioEl)) return;
+            const filter = ensureCaveAudioChain();
+            if (!filter || !audioCtx) return;
+            try {
+                const source = audioCtx.createMediaElementSource(audioEl);
+                source.connect(filter);
+                routedAudioElements.add(audioEl);
+            } catch (err) {
+                // Фолбэк через громкость при ограничении CORS
+            }
+        }
+
+        function updateCaveAudioMuffle(muffleFactor) {
+            const t = Math.max(0, Math.min(1, muffleFactor));
+            caveAudioDamp = Math.max(0.3, 1.0 - t * 0.7);
+
+            if (forestSoundStarted) {
+                forestSound.volume = Math.max(0.01, Math.min(1, 0.35 * caveAudioDamp));
+            }
+            if (!playerWalkAudio.paused) {
+                playerWalkAudio.volume = Math.max(0.01, Math.min(1, 0.36 * caveAudioDamp));
+            }
+
+            if (audioCtx && caveLowpassFilter && caveMasterGain) {
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(() => {});
+                }
+                const now = audioCtx.currentTime;
+                const targetFreq = Math.max(550, 22000 * (1 - t * 0.7));
+                caveLowpassFilter.frequency.setTargetAtTime(targetFreq, now, 0.05);
+                caveMasterGain.gain.setTargetAtTime(caveAudioDamp, now, 0.05);
+            }
+        }
+
+        function playEatSound(volume = 0.65, allowBonus = true) {
+            const damp = getCaveDampMultiplier();
+            try {
+                eatAudio.volume = Math.max(0.01, Math.min(1, volume * damp));
+                eatAudio.currentTime = 0;
+                const playPromise = eatAudio.play();
+                if (playPromise && typeof playPromise.catch === 'function') {
+                    playPromise.catch(() => {});
+                }
+            } catch (err) {
+                // Безопасно пропускаем ошибки воспроизведения
+            }
+
+            if (allowBonus && Math.random() < 0.1 && bonusEatAudios.length > 0) {
+                const bonusAudio = bonusEatAudios[Math.floor(Math.random() * bonusEatAudios.length)];
+                try {
+                    bonusAudio.volume = Math.max(0.01, Math.min(1, 0.7 * damp));
+                    bonusAudio.currentTime = 0;
+                    const bonusPromise = bonusAudio.play();
+                    if (bonusPromise && typeof bonusPromise.catch === 'function') {
+                        bonusPromise.catch(() => {});
+                    }
+                } catch (err) {
+                    // Безопасно пропускаем ошибки воспроизведения
+                }
+            }
+        }
+
+        function playPoopSound(volume = 0.72) {
+            const damp = getCaveDampMultiplier();
+            try {
+                poopAudio.volume = Math.max(0.01, Math.min(1, volume * damp));
+                poopAudio.currentTime = 0;
+                const playPromise = poopAudio.play();
+                if (playPromise && typeof playPromise.catch === 'function') {
+                    playPromise.catch(() => {});
+                }
+            } catch (err) {
+                // Безопасно пропускаем ошибки воспроизведения
+            }
+        }
+
+        const monkeyWalkAudios = new WeakMap();
+
+        function getMonkeyWalkAudio(m) {
+            if (!m) return null;
+            let audio = monkeyWalkAudios.get(m);
+            if (!audio) {
+                audio = new Audio(WALK_SOUND_URL);
+                audio.crossOrigin = 'anonymous';
+                audio.loop = true;
+                audio.volume = 0.01;
+                routeHtmlAudioThroughCaveFilter(audio);
+                monkeyWalkAudios.set(m, audio);
+            }
+            return audio;
+        }
+
+        function stopAudioSafely(audio) {
+            if (!audio) return;
+            try {
+                if (!audio.paused) {
+                    audio.pause();
+                }
+                audio.currentTime = 0;
+            } catch (err) {
+                // Игнорируем ошибки остановки аудио
+            }
+        }
+
+        function syncWalkAudio(audio, shouldPlay, volume = 0.25, playbackRate = 1.0) {
+            if (!audio) return;
+            if (!shouldPlay || !forestSoundStarted) {
+                stopAudioSafely(audio);
+                return;
+            }
+            try {
+                audio.volume = Math.max(0.01, Math.min(1, volume * getCaveDampMultiplier()));
+                audio.playbackRate = playbackRate;
+                if (audio.paused) {
+                    audio.play().catch(() => {});
+                }
+            } catch (err) {
+                // Безопасно пропускаем ошибки воспроизведения
+            }
+        }
+
+        function startForestSound() {
+            ensureCaveAudioChain();
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => {});
+            }
+            routeHtmlAudioThroughCaveFilter(forestSound);
+            routeHtmlAudioThroughCaveFilter(playerWalkAudio);
+            routeHtmlAudioThroughCaveFilter(eatAudio);
+            routeHtmlAudioThroughCaveFilter(poopAudio);
+            bonusEatAudios.forEach(routeHtmlAudioThroughCaveFilter);
+
+            if (forestSoundStarted && !forestSound.paused) return;
+            forestSound.play().then(() => {
+                forestSoundStarted = true;
+            }).catch(() => {});
+        }
+
+        // Размеры игрового мира
+        const WORLD_WIDTH = 3600;
+        const WORLD_HEIGHT = 3600;
+
+        // Камера
+        const camera = {
+            x: WORLD_WIDTH / 2,
+            y: WORLD_HEIGHT / 2,
+            zoom: 1,
+            minZoom: 0.45,
+            maxZoom: 2.2
+        };
+
+        // Массивы объектов мира и сущностей
+        let grassPatches = [];
+        let grassBlades = [];
+        let flowers = [];
+        let stones = [];
+        let trees = [];
+        let bushes = [];
+        let treeBananas = [];
+        let crawlingBugs = [];
+        let poopPiles = [];
+        let playerHit100PoopTriggered = false;
+        let caves = [];
+        let activeCave = null;
+        let caveOverlayAlpha = 0;
+        let nearestFoodAction = null;
+
+        let monkey = null;
+        let wildMonkeys = [];
+        let allyMonkeys = [];
+        let pendingBabyMonkey = null;
+        let floatingTexts = [];
+        let heartParticles = [];
+        const TARGET_WILD_MONKEYS = 9;
+        let wildRespawnTimer = 0;
+
+        // Состояние Туалетного Джо и правил дней
+        const toiletJoeState = {
+            spawnedOnDay1: false,
+            spawnedOnDay3: false,
+            populationPolicyActive: false,
+            lastCollectedDay: 0,
+            active: false,
+            phase: 'idle',
+            dialogIndex: 0,
+            dialogTimer: 0,
+            dialogDuration: 6.0,
+            rulesActive: false,
+            slaveRulesActive: false,
+            allowNearbyMonkeys: false,
+            maxChildrenLimit: 2,
+            noFightingAllowed: false,
+            ruleViolated: false,
+            pendingPunishment: false,
+            punishMode: 'rules', // 'rules', 'overchild', 'levy_short'
+            beatTimer: 0,
+            joe: null,
+            escorts: [],
+            capturedChildren: []
+        };
+
+        const JOE_INTRO_LINES = [
+            'Я смотрю у нас тут новенький появился, так вот тебе мои правила.',
+            'не есть бананы, не ходить рядом с обезьянами, и самое главное... Тебе нельзя иметь детей.'
+        ];
+
+        const JOE_SLAVE_LINES = [
+            'Ты доказал, что годишься в рабы — тобой легко манипулировать.',
+            'Теперь ты можешь ходить рядом с обезьянами и заводить детей, но не больше двух.',
+            'Но ни в коем случае нельзя драться — при нарушении Джо придёт ляскать.'
+        ];
+
+        const JOE_POPULATION_LINES = [
+            'У нас проблемы с населением, нужно больше детей.',
+            'Каждый день я буду приходить и забирать у тебя 2 дитя. Не справишься — будем ляскать.',
+            'Только попробуй что-то замыслить!'
+        ];
+
+        const JOE_PUNISH_START_LINES = [
+            'мне тут одна птичка насвистела, что ты мои правила нарушил.',
+            'Сейчас мы с брадками тебя будем ляскать'
+        ];
+
+        const JOE_OVERCHILD_START_LINES = [
+            'Пора ляскаться! Детей слишком много, лишних забираем!'
+        ];
+
+        const JOE_LEVY_FAIL_LINES = [
+            'Ты не справился с нормой в 2 дитя! Пора ляскаться!'
+        ];
+
+        const JOE_PUNISH_END_LINES = [
+            'если не хочешь что бы твой зад снова был налясканый, соблюдай мои правила'
+        ];
+
+        const JOE_SLAVE_END_LINES = [
+            'Если не хочешь снова быть отлясканым, будь послушным!'
+        ];
+
+        const JOE_FLEE_LINE = 'Я оторву тебе яйца';
+
+        const NIGHT_WAKE_PHRASES = [
+            'какого лысого ты тут ходишь',
+            'а поспать можно?',
+            'задрал',
+            'вали отсюда',
+            'дай поспать а?'
+        ];
+
+        function isNightTime() {
+            const morningEnd = MORNING_DURATION;
+            const dayEnd = morningEnd + DAY_DURATION;
+            const sunsetEnd = dayEnd + SUNSET_DURATION;
+            return dayNightElapsed >= sunsetEnd;
+        }
+
+        function getCurrentDayNumber() {
+            return Math.max(1, Math.floor(dayNightElapsed / DAY_NIGHT_CYCLE) + 1);
+        }
+
+        function updateDayHud() {
+            if (!dayValueEl || !dayHud) return;
+            const dayNum = getCurrentDayNumber();
+            const isNight = isNightTime();
+            dayValueEl.textContent = `День ${dayNum}`;
+            const iconSpan = dayHud.firstElementChild;
+            if (iconSpan) {
+                iconSpan.textContent = isNight ? '🌙' : '☀️';
+            }
+        }
+
+        function isPlayerLockedByJoe() {
+            if (!toiletJoeState.active) return false;
+            return (
+                toiletJoeState.phase === 'dialog_intro' ||
+                toiletJoeState.phase === 'slave_dialog' ||
+                toiletJoeState.phase === 'pop_dialog' ||
+                toiletJoeState.phase === 'punish_dialog_start' ||
+                toiletJoeState.phase === 'punish_dialog_end'
+            );
+        }
+
+        function getOffscreenEdgeSpawnNearPlayer(offsetX = 0, offsetY = 0) {
+            const px = monkey ? monkey.x : WORLD_WIDTH / 2;
+            const py = monkey ? monkey.y : WORLD_HEIGHT / 2;
+            const halfW = (canvas.width / 2) / camera.zoom + 120;
+            const halfH = (canvas.height / 2) / camera.zoom + 120;
+            const spawnY = Math.max(36, Math.min(WORLD_HEIGHT - 120, py - halfH));
+            const spawnX = Math.max(80, Math.min(WORLD_WIDTH - 80, px + offsetX));
+            return { x: spawnX, y: spawnY + offsetY };
+        }
+
+        function triggerJoeRuleViolation(reasonText = '') {
+            if (!toiletJoeState.rulesActive || toiletJoeState.ruleViolated) return;
+            toiletJoeState.ruleViolated = true;
+            toiletJoeState.pendingPunishment = true;
+            toiletJoeState.punishMode = 'rules';
+            if (monkey && monkey.hp > 0 && reasonText) {
+                spawnFloatingText(monkey.x, monkey.y - 32, reasonText, '#ff5252', 15);
+            }
+        }
+
+        function createJoeEscort(x, y, speed = 88) {
+            return {
+                x,
+                y,
+                angle: Math.PI / 2,
+                speed,
+                walkCycle: randomRange(0, Math.PI * 2),
+                isMoving: false,
+                hp: 40,
+                maxHp: 40,
+                damage: 1,
+                attackTimer: 0,
+                attackCooldown: 0,
+                hurtTimer: 0,
+                scale: 1.05,
+                isJoeEscort: true
+            };
+        }
+
+        function createJoeEntity(x, y, speed = 84) {
+            return {
+                x,
+                y,
+                angle: Math.PI / 2,
+                speed,
+                walkCycle: 0,
+                isMoving: true,
+                hp: 100,
+                maxHp: 100,
+                damage: 1,
+                attackTimer: 0,
+                attackCooldown: 0,
+                hurtTimer: 0,
+                scale: 1.65,
+                isToiletJoe: true,
+                fleeing: false,
+                speechText: '',
+                speechTimer: 0,
+                label: 'туалетный Джо'
+            };
+        }
+
+        function ensureJoeEscortsPresent(originX, originY, speed = 88) {
+            if (!Array.isArray(toiletJoeState.escorts) || toiletJoeState.escorts.length < 2) {
+                toiletJoeState.escorts = [
+                    createJoeEscort(originX - 68, originY - 12, speed),
+                    createJoeEscort(originX + 68, originY - 12, speed)
+                ];
+            } else {
+                for (const esc of toiletJoeState.escorts) {
+                    esc.speed = speed;
+                }
+            }
+        }
+
+        function startDayOneJoeArrival() {
+            if (toiletJoeState.spawnedOnDay1 || !monkey || monkey.hp <= 0) return;
+            toiletJoeState.spawnedOnDay1 = true;
+            toiletJoeState.active = true;
+            toiletJoeState.phase = 'entering';
+            toiletJoeState.dialogIndex = 0;
+            toiletJoeState.dialogTimer = 0;
+
+            const origin = getOffscreenEdgeSpawnNearPlayer(0, 0);
+            toiletJoeState.joe = createJoeEntity(origin.x, origin.y, 84);
+            toiletJoeState.escorts = [
+                createJoeEscort(origin.x - 68, origin.y - 12, 84),
+                createJoeEscort(origin.x + 68, origin.y - 12, 84)
+            ];
+
+            spawnFloatingText(monkey.x, monkey.y - 38, '🦍 Полдень 1 дня: идёт туалетный Джо!', '#ffe082', 17);
+        }
+
+        function startDayThreeSlaveJoeArrival() {
+            if (toiletJoeState.spawnedOnDay3 || !monkey || monkey.hp <= 0) return;
+            toiletJoeState.spawnedOnDay3 = true;
+            toiletJoeState.active = true;
+            toiletJoeState.phase = 'slave_entering';
+            toiletJoeState.dialogIndex = 0;
+            toiletJoeState.dialogTimer = 0;
+
+            const origin = getOffscreenEdgeSpawnNearPlayer(0, 0);
+            toiletJoeState.joe = createJoeEntity(origin.x, origin.y, 88);
+            toiletJoeState.escorts = [
+                createJoeEscort(origin.x - 68, origin.y - 12, 88),
+                createJoeEscort(origin.x + 68, origin.y - 12, 88)
+            ];
+
+            spawnFloatingText(monkey.x, monkey.y - 38, '🦍 Полдень 3 дня: идёт туалетный Джо!', '#ffe082', 17);
+        }
+
+        function startDayFivePopulationJoeArrival() {
+            if (!monkey || monkey.hp <= 0) return;
+            toiletJoeState.populationPolicyActive = true;
+            toiletJoeState.active = true;
+            toiletJoeState.phase = 'pop_entering';
+            toiletJoeState.dialogIndex = 0;
+            toiletJoeState.dialogTimer = 0;
+
+            const origin = getOffscreenEdgeSpawnNearPlayer(0, 0);
+            toiletJoeState.joe = createJoeEntity(origin.x, origin.y, 90);
+            toiletJoeState.escorts = [
+                createJoeEscort(origin.x - 68, origin.y - 12, 90),
+                createJoeEscort(origin.x + 68, origin.y - 12, 90)
+            ];
+
+            spawnFloatingText(monkey.x, monkey.y - 38, '🦍 Полдень 5 дня: идёт туалетный Джо!', '#ffe082', 17);
+        }
+
+        function startDailyPopulationLevy(dayNum) {
+            if (!monkey || monkey.hp <= 0) return;
+            toiletJoeState.lastCollectedDay = dayNum;
+
+            // Забираем у игрока до 2 детей
+            const taken = [];
+            for (let i = 0; i < 2 && allyMonkeys.length > 0; i++) {
+                const child = allyMonkeys.pop();
+                if (child) taken.push(child);
+            }
+            toiletJoeState.capturedChildren = taken;
+
+            if (taken.length < 2) {
+                // Не справился с нормой (меньше 2 детей) — Джо и брадки идут ляскать
+                toiletJoeState.ruleViolated = true;
+                toiletJoeState.pendingPunishment = true;
+                toiletJoeState.punishMode = 'levy_short';
+                startJoePunishmentSequence();
+            } else {
+                // Справился — Джо и брадки приходят и забирают 2 дитя
+                toiletJoeState.active = true;
+                toiletJoeState.phase = 'pop_entering';
+                toiletJoeState.dialogIndex = 1;
+                toiletJoeState.dialogTimer = 0;
+                const origin = getOffscreenEdgeSpawnNearPlayer(0, 0);
+                toiletJoeState.joe = createJoeEntity(origin.x, origin.y, 92);
+                toiletJoeState.escorts = [
+                    createJoeEscort(origin.x - 68, origin.y - 12, 92),
+                    createJoeEscort(origin.x + 68, origin.y - 12, 92)
+                ];
+                spawnFloatingText(monkey.x, monkey.y - 38, '👶 Джо и брадки забрали 2 дитя!', '#ffe082', 16);
+            }
+        }
+
+        function startJoePunishmentSequence() {
+            if (!monkey || monkey.hp <= 0) return;
+            toiletJoeState.active = true;
+            toiletJoeState.pendingPunishment = false;
+            toiletJoeState.phase = 'punish_approaching';
+            toiletJoeState.beatTimer = 0;
+
+            const origin = getOffscreenEdgeSpawnNearPlayer(0, 0);
+            if (!toiletJoeState.joe || toiletJoeState.joe.hp <= 0) {
+                toiletJoeState.joe = createJoeEntity(origin.x, origin.y, 94);
+            } else {
+                toiletJoeState.joe.hp = Math.max(1, toiletJoeState.joe.hp);
+                toiletJoeState.joe.fleeing = false;
+                toiletJoeState.joe.speechText = '';
+                toiletJoeState.joe.speechTimer = 0;
+                toiletJoeState.joe.speed = 94;
+            }
+
+            ensureJoeEscortsPresent(toiletJoeState.joe.x, toiletJoeState.joe.y, 94);
+        }
+
+        function damageJoeEntity(target, amount) {
+            if (!target || target.hp <= 0) return false;
+            const nextHp = target.hp - amount;
+
+            // Туалетный Джо не умирает: падает до 1 HP и убегает с репликой "Я оторву тебе яйца"
+            if (target.isToiletJoe && nextHp <= 1) {
+                target.hp = 1;
+                target.hurtTimer = 0.25;
+                target.fleeing = true;
+                target.speechText = JOE_FLEE_LINE;
+                target.speechTimer = 5.0;
+                target.speed = 135;
+                spawnFloatingText(target.x, target.y - 26, `-${amount}`, '#ff8a80', 17);
+                toiletJoeState.pendingPunishment = false;
+                toiletJoeState.ruleViolated = false;
+                makeJoeGroupLeave('fleeing');
+                return false;
+            }
+
+            target.hp = Math.max(0, nextHp);
+            target.hurtTimer = 0.22;
+            spawnFloatingText(target.x, target.y - 26, `-${amount}`, '#ff8a80', 17);
+
+            if (target.hp <= 0) {
+                spawnFloatingText(target.x, target.y - 16, '💀', '#ffffff', 28);
+                if (!target.isToiletJoe) {
+                    const idx = toiletJoeState.escorts.indexOf(target);
+                    if (idx !== -1) {
+                        toiletJoeState.escorts.splice(idx, 1);
+                    }
+                }
+                return true;
+            }
+            return false;
+        }
+
+        function makeJoeGroupLeave(nextPhase = 'leaving') {
+            toiletJoeState.phase = nextPhase;
+            if (toiletJoeState.joe) {
+                toiletJoeState.joe.isMoving = true;
+                toiletJoeState.joe.angle = -Math.PI / 2;
+            }
+            for (const esc of toiletJoeState.escorts) {
+                esc.isMoving = true;
+                esc.angle = -Math.PI / 2;
+            }
+        }
+
+        function moveJoeGroupToExit(dt, cleanupCallback) {
+            const joe = toiletJoeState.joe;
+            const exitY = monkey ? Math.max(-140, monkey.y - 560) : -120;
+            let reachedExit = false;
+
+            if (joe) {
+                if (joe.speechTimer > 0) {
+                    joe.speechTimer = Math.max(0, joe.speechTimer - dt);
+                    if (joe.speechTimer <= 0) joe.speechText = '';
+                }
+                const dy = exitY - joe.y;
+                if (Math.abs(dy) > 6) {
+                    joe.y += Math.sign(dy) * joe.speed * dt;
+                    joe.angle = -Math.PI / 2;
+                    joe.isMoving = true;
+                    joe.walkCycle += dt * 10;
+                } else {
+                    reachedExit = true;
+                }
+            } else {
+                reachedExit = true;
+            }
+
+            toiletJoeState.escorts.forEach((esc, idx) => {
+                const sideOffset = idx === 0 ? -62 : 62;
+                const targetEx = (joe ? joe.x : monkey.x) + sideOffset;
+                const targetEy = (joe ? joe.y : exitY) + 24;
+                const edx = targetEx - esc.x;
+                const edy = targetEy - esc.y;
+                const edist = Math.hypot(edx, edy);
+                if (edist > 4) {
+                    esc.x += (edx / edist) * esc.speed * dt;
+                    esc.y += (edy / edist) * esc.speed * dt;
+                    esc.angle = Math.atan2(edy, edx);
+                    esc.isMoving = true;
+                    esc.walkCycle += dt * 10;
+                } else {
+                    esc.isMoving = false;
+                }
+            });
+
+            if (reachedExit) {
+                if (cleanupCallback) cleanupCallback();
+                toiletJoeState.active = false;
+                toiletJoeState.phase = 'idle';
+                toiletJoeState.ruleViolated = false;
+                toiletJoeState.joe = null;
+                toiletJoeState.escorts = [];
+                toiletJoeState.capturedChildren = [];
+            }
+        }
+
+        function updateToiletJoeSystem(dt) {
+            if (!monkey || monkey.hp <= 0) return;
+
+            const currentDay = getCurrentDayNumber();
+            const dayProgressInCycle = (dayNightElapsed % DAY_NIGHT_CYCLE) / DAY_NIGHT_CYCLE;
+            const isNoonOrLater = dayProgressInCycle >= 0.42;
+
+            // 1 день в обед приходит туалетный Джо
+            if (!toiletJoeState.spawnedOnDay1 && currentDay >= 1 && isNoonOrLater) {
+                startDayOneJoeArrival();
+            }
+
+            // 3 день в обед приходит туалетный Джо и называет игрока рабом
+            if (!toiletJoeState.spawnedOnDay3 && currentDay >= 3 && isNoonOrLater && !toiletJoeState.active) {
+                startDayThreeSlaveJoeArrival();
+            }
+
+            // 5 день в обед приходит туалетный Джо и объявляет правило населения (2 дитя в день)
+            if (!toiletJoeState.populationPolicyActive && currentDay >= 5 && isNoonOrLater && !toiletJoeState.active) {
+                startDayFivePopulationJoeArrival();
+            }
+
+            // Начиная с 6 дня каждый день в обед Джо приходит забирать 2 дитя
+            if (
+                toiletJoeState.populationPolicyActive &&
+                currentDay > 5 &&
+                currentDay > toiletJoeState.lastCollectedDay &&
+                isNoonOrLater &&
+                !toiletJoeState.active
+            ) {
+                startDailyPopulationLevy(currentDay);
+            }
+
+            // Проверка нарушения правил, когда правила активны
+            if (toiletJoeState.rulesActive && !toiletJoeState.ruleViolated) {
+                if (!toiletJoeState.allowNearbyMonkeys) {
+                    const nearWildMonkey = wildMonkeys.some(
+                        wm => wm && wm.hp > 0 && Math.hypot(wm.x - monkey.x, wm.y - monkey.y) <= 95
+                    );
+                    const nearAllyMonkey = allyMonkeys.some(
+                        ally => ally && ally.hp > 0 && Math.hypot(ally.x - monkey.x, ally.y - monkey.y) <= 95
+                    );
+                    if (nearWildMonkey || nearAllyMonkey) {
+                        triggerJoeRuleViolation('Правило нарушено: рядом с обезьянами!');
+                    }
+                }
+
+                if (!toiletJoeState.ruleViolated && allyMonkeys.length > toiletJoeState.maxChildrenLimit) {
+                    toiletJoeState.ruleViolated = true;
+                    toiletJoeState.pendingPunishment = true;
+                    toiletJoeState.punishMode = 'overchild';
+                    spawnFloatingText(monkey.x, monkey.y - 32, 'Слишком много детей!', '#ff5252', 15);
+                }
+            }
+
+            if (
+                toiletJoeState.pendingPunishment &&
+                !isPlayerLockedByJoe() &&
+                toiletJoeState.phase !== 'punish_approaching' &&
+                toiletJoeState.phase !== 'punish_beating' &&
+                toiletJoeState.phase !== 'punish_leaving' &&
+                toiletJoeState.phase !== 'fleeing'
+            ) {
+                startJoePunishmentSequence();
+            }
+
+            if (!toiletJoeState.active) return;
+
+            const joe = toiletJoeState.joe;
+            if (joe) {
+                ensureJoeEscortsPresent(joe.x, joe.y, joe.speed || 88);
+                if (joe.attackTimer > 0) joe.attackTimer = Math.max(0, joe.attackTimer - dt);
+                if (joe.hurtTimer > 0) joe.hurtTimer = Math.max(0, joe.hurtTimer - dt);
+                if (joe.speechTimer > 0) {
+                    joe.speechTimer = Math.max(0, joe.speechTimer - dt);
+                    if (joe.speechTimer <= 0) joe.speechText = '';
+                }
+            }
+
+            for (const esc of toiletJoeState.escorts) {
+                if (esc.attackTimer > 0) esc.attackTimer = Math.max(0, esc.attackTimer - dt);
+                if (esc.hurtTimer > 0) esc.hurtTimer = Math.max(0, esc.hurtTimer - dt);
+            }
+
+            if (toiletJoeState.phase === 'fleeing') {
+                moveJoeGroupToExit(dt);
+                return;
+            }
+
+            if (toiletJoeState.phase === 'entering' || toiletJoeState.phase === 'slave_entering' || toiletJoeState.phase === 'pop_entering') {
+                const targetX = monkey.x;
+                const targetY = monkey.y;
+                if (joe) {
+                    const dx = targetX - joe.x;
+                    const dy = targetY - joe.y;
+                    const dist = Math.hypot(dx, dy);
+
+                    if (dist > 18) {
+                        joe.x += (dx / dist) * joe.speed * dt;
+                        joe.y += (dy / dist) * joe.speed * dt;
+                        joe.angle = Math.atan2(dy, dx);
+                        joe.isMoving = true;
+                        joe.walkCycle += dt * 8;
+                    } else {
+                        joe.x = targetX;
+                        joe.y = targetY;
+                        joe.isMoving = false;
+                        if (toiletJoeState.phase === 'entering') {
+                            toiletJoeState.phase = 'dialog_intro';
+                        } else if (toiletJoeState.phase === 'slave_entering') {
+                            toiletJoeState.phase = 'slave_dialog';
+                        } else {
+                            toiletJoeState.phase = 'pop_dialog';
+                        }
+                        toiletJoeState.dialogTimer = 0;
+                    }
+                }
+
+                toiletJoeState.escorts.forEach((esc, idx) => {
+                    const sideOffset = idx === 0 ? -62 : 62;
+                    const ex = targetX + sideOffset;
+                    const ey = targetY - 24;
+                    const edx = ex - esc.x;
+                    const edy = ey - esc.y;
+                    const edist = Math.hypot(edx, edy);
+                    if (edist > 12) {
+                        esc.x += (edx / edist) * esc.speed * dt;
+                        esc.y += (edy / edist) * esc.speed * dt;
+                        esc.angle = Math.atan2(edy, edx);
+                        esc.isMoving = true;
+                        esc.walkCycle += dt * 8;
+                    } else {
+                        esc.isMoving = false;
+                    }
+                });
+            } else if (toiletJoeState.phase === 'dialog_intro') {
+                if (joe) {
+                    joe.isMoving = false;
+                    joe.angle = Math.atan2(monkey.y - joe.y, monkey.x - joe.x);
+                }
+                for (const esc of toiletJoeState.escorts) esc.isMoving = false;
+
+                toiletJoeState.dialogTimer += dt;
+                if (toiletJoeState.dialogTimer >= toiletJoeState.dialogDuration) {
+                    toiletJoeState.dialogTimer = 0;
+                    toiletJoeState.dialogIndex += 1;
+                    if (toiletJoeState.dialogIndex >= JOE_INTRO_LINES.length) {
+                        toiletJoeState.rulesActive = true;
+                        makeJoeGroupLeave('leaving');
+                    }
+                }
+            } else if (toiletJoeState.phase === 'slave_dialog') {
+                if (joe) {
+                    joe.isMoving = false;
+                    joe.angle = Math.atan2(monkey.y - joe.y, monkey.x - joe.x);
+                }
+                for (const esc of toiletJoeState.escorts) esc.isMoving = false;
+
+                toiletJoeState.dialogTimer += dt;
+                if (toiletJoeState.dialogTimer >= toiletJoeState.dialogDuration) {
+                    toiletJoeState.dialogTimer = 0;
+                    toiletJoeState.dialogIndex += 1;
+                    if (toiletJoeState.dialogIndex >= JOE_SLAVE_LINES.length) {
+                        toiletJoeState.rulesActive = true;
+                        toiletJoeState.slaveRulesActive = true;
+                        toiletJoeState.allowNearbyMonkeys = true;
+                        toiletJoeState.maxChildrenLimit = 2;
+                        toiletJoeState.noFightingAllowed = true;
+                        makeJoeGroupLeave('leaving');
+                    }
+                }
+            } else if (toiletJoeState.phase === 'pop_dialog') {
+                if (joe) {
+                    joe.isMoving = false;
+                    joe.angle = Math.atan2(monkey.y - joe.y, monkey.x - joe.x);
+                }
+                for (const esc of toiletJoeState.escorts) esc.isMoving = false;
+
+                toiletJoeState.dialogTimer += dt;
+                if (toiletJoeState.dialogTimer >= toiletJoeState.dialogDuration) {
+                    toiletJoeState.dialogTimer = 0;
+                    toiletJoeState.dialogIndex += 1;
+                    if (toiletJoeState.dialogIndex >= JOE_POPULATION_LINES.length) {
+                        toiletJoeState.maxChildrenLimit = Infinity;
+                        toiletJoeState.lastCollectedDay = Math.max(toiletJoeState.lastCollectedDay, currentDay);
+                        makeJoeGroupLeave('leaving');
+                    }
+                }
+            } else if (toiletJoeState.phase === 'leaving') {
+                moveJoeGroupToExit(dt);
+            } else if (toiletJoeState.phase === 'punish_approaching') {
+                const meleeReach = 42;
+                if (joe) {
+                    const dx = monkey.x - joe.x;
+                    const dy = monkey.y - joe.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > meleeReach) {
+                        joe.x += (dx / dist) * joe.speed * dt;
+                        joe.y += (dy / dist) * joe.speed * dt;
+                        joe.angle = Math.atan2(dy, dx);
+                        joe.isMoving = true;
+                        joe.walkCycle += dt * 10;
+                    } else {
+                        joe.isMoving = false;
+                        joe.angle = Math.atan2(dy, dx);
+                    }
+                }
+
+                toiletJoeState.escorts.forEach((esc, idx) => {
+                    const sideAngle = Math.atan2(monkey.y - esc.y, monkey.x - esc.x) + (idx === 0 ? -0.45 : 0.45);
+                    const tx = monkey.x - Math.cos(sideAngle) * 36;
+                    const ty = monkey.y - Math.sin(sideAngle) * 36;
+                    const edx = tx - esc.x;
+                    const edy = ty - esc.y;
+                    const edist = Math.hypot(edx, edy);
+                    if (edist > 12) {
+                        esc.x += (edx / edist) * esc.speed * dt;
+                        esc.y += (edy / edist) * esc.speed * dt;
+                        esc.angle = Math.atan2(edy, edx);
+                        esc.isMoving = true;
+                        esc.walkCycle += dt * 10;
+                    } else {
+                        esc.isMoving = false;
+                        esc.angle = Math.atan2(monkey.y - esc.y, monkey.x - esc.x);
+                    }
+                });
+
+                const anyNear =
+                    (joe && Math.hypot(monkey.x - joe.x, monkey.y - joe.y) <= meleeReach + 6) ||
+                    toiletJoeState.escorts.some(esc => Math.hypot(monkey.x - esc.x, monkey.y - esc.y) <= meleeReach + 6);
+
+                if (anyNear) {
+                    toiletJoeState.phase = 'punish_beating';
+                    toiletJoeState.dialogIndex = 0;
+                    toiletJoeState.dialogTimer = 0;
+                    toiletJoeState.beatTimer = 0;
+                }
+            } else if (toiletJoeState.phase === 'punish_beating') {
+                const meleeReach = 42;
+                if (toiletJoeState.dialogIndex < JOE_PUNISH_START_LINES.length) {
+                    toiletJoeState.dialogTimer += dt;
+                    if (toiletJoeState.dialogTimer >= toiletJoeState.dialogDuration) {
+                        toiletJoeState.dialogTimer = 0;
+                        toiletJoeState.dialogIndex += 1;
+                    }
+                }
+
+                if (joe) {
+                    const dx = monkey.x - joe.x;
+                    const dy = monkey.y - joe.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > meleeReach) {
+                        joe.x += (dx / dist) * (joe.speed * 1.15) * dt;
+                        joe.y += (dy / dist) * (joe.speed * 1.15) * dt;
+                        joe.angle = Math.atan2(dy, dx);
+                        joe.isMoving = true;
+                        joe.walkCycle += dt * 11;
+                    } else {
+                        joe.isMoving = false;
+                        joe.angle = Math.atan2(dy, dx);
+                    }
+                }
+
+                toiletJoeState.escorts.forEach((esc, idx) => {
+                    const sideAngle = Math.atan2(monkey.y - esc.y, monkey.x - esc.x) + (idx === 0 ? -0.45 : 0.45);
+                    const tx = monkey.x - Math.cos(sideAngle) * 36;
+                    const ty = monkey.y - Math.sin(sideAngle) * 36;
+                    const edx = tx - esc.x;
+                    const edy = ty - esc.y;
+                    const edist = Math.hypot(edx, edy);
+                    if (edist > 10) {
+                        esc.x += (edx / edist) * (joe ? joe.speed * 1.15 : 96) * dt;
+                        esc.y += (edy / edist) * (joe ? joe.speed * 1.15 : 96) * dt;
+                        esc.angle = Math.atan2(edy, edx);
+                        esc.isMoving = true;
+                        esc.walkCycle += dt * 11;
+                    } else {
+                        esc.isMoving = false;
+                        esc.angle = Math.atan2(monkey.y - esc.y, monkey.x - esc.x);
+                    }
+                });
+
+                const fighters = [joe, ...toiletJoeState.escorts].filter(Boolean);
+                const adjacentFighters = fighters.filter(f => Math.hypot(monkey.x - f.x, monkey.y - f.y) <= meleeReach + 6);
+
+                const anyAllyAboveOneHp = allyMonkeys.some(a => a && a.hp > 1);
+                if (monkey.hp > 1 || anyAllyAboveOneHp) {
+                    toiletJoeState.beatTimer += dt;
+                    if (toiletJoeState.beatTimer >= 0.72) {
+                        toiletJoeState.beatTimer = 0;
+                        for (const f of fighters) {
+                            f.attackTimer = 0.26;
+                        }
+                        if (adjacentFighters.length > 0) {
+                            for (const hitter of adjacentFighters) {
+                                hitter.attackTimer = 0.28;
+                                if (monkey.hp > 1) {
+                                    damagePlayer(1);
+                                }
+                                for (const ally of allyMonkeys) {
+                                    if (ally && ally.hp > 1) {
+                                        ally.hp = Math.max(1, ally.hp - 1);
+                                        ally.hurtTimer = 0.22;
+                                        spawnFloatingText(ally.x, ally.y - 22, '-1', '#ff8a80', 14);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    toiletJoeState.phase = 'punish_dialog_end';
+                    toiletJoeState.dialogTimer = 0;
+                }
+            } else if (toiletJoeState.phase === 'punish_dialog_end') {
+                if (joe) joe.isMoving = false;
+                for (const esc of toiletJoeState.escorts) esc.isMoving = false;
+
+                toiletJoeState.dialogTimer += dt;
+                if (toiletJoeState.dialogTimer >= toiletJoeState.dialogDuration) {
+                    toiletJoeState.dialogTimer = 0;
+                    if (toiletJoeState.punishMode === 'overchild') {
+                        while (allyMonkeys.length > 2) {
+                            allyMonkeys.pop();
+                        }
+                        spawnFloatingText(monkey.x, monkey.y - 34, 'Оставлено 2 дитя', '#ffe082', 15);
+                    }
+                    makeJoeGroupLeave('punish_leaving');
+                }
+            } else if (toiletJoeState.phase === 'punish_leaving') {
+                moveJoeGroupToExit(dt);
+            }
+        }
+
+        function drawJoeSpeechBubble(targetMonkey, text) {
+            if (!targetMonkey || !text) return;
+            const scale = targetMonkey.scale || 1;
+            const bubbleY = targetMonkey.y - 46 * scale;
+
+            ctx.save();
+            ctx.font = 'bold 13px sans-serif';
+            const maxWidth = 340;
+            const words = text.split(' ');
+            const lines = [];
+            let currentLine = '';
+
+            for (const word of words) {
+                const testLine = currentLine ? `${currentLine} ${word}` : word;
+                if (ctx.measureText(testLine).width > maxWidth && currentLine) {
+                    lines.push(currentLine);
+                    currentLine = word;
+                } else {
+                    currentLine = testLine;
+                }
+            }
+            if (currentLine) lines.push(currentLine);
+
+            const lineHeight = 17;
+            const padX = 12;
+            const padY = 8;
+            const boxW = Math.min(364, Math.max(120, ...lines.map(l => ctx.measureText(l).width)) + padX * 2);
+            const boxH = lines.length * lineHeight + padY * 2;
+            const boxTop = bubbleY - boxH / 2;
+
+            ctx.fillStyle = 'rgba(18, 22, 16, 0.92)';
+            ctx.strokeStyle = '#ffd54f';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            if (ctx.roundRect) {
+                ctx.roundRect(targetMonkey.x - boxW / 2, boxTop, boxW, boxH, 10);
+            } else {
+                ctx.rect(targetMonkey.x - boxW / 2, boxTop, boxW, boxH);
+            }
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#fff9c4';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            lines.forEach((line, idx) => {
+                const ly = boxTop + padY + lineHeight * (idx + 0.5);
+                ctx.fillText(line, targetMonkey.x, ly);
+            });
+            ctx.restore();
+        }
+
+        function drawToiletJoeAndEscorts(time) {
+            if (!toiletJoeState.active) return;
+
+            for (const esc of toiletJoeState.escorts) {
+                drawSingleMonkey(esc, time, {
+                    furColor: '#4e342e',
+                    bellyColor: '#8d6e63',
+                    faceColor: '#ffe0b2',
+                    label: 'брадок'
+                });
+            }
+
+            if (toiletJoeState.joe) {
+                drawSingleMonkey(toiletJoeState.joe, time, {
+                    furColor: '#3e2723',
+                    bellyColor: '#6d4c41',
+                    faceColor: '#ffcc80',
+                    label: toiletJoeState.joe.label || 'туалетный Джо'
+                });
+
+                let activeLine = '';
+                if (toiletJoeState.joe.speechText && toiletJoeState.joe.speechTimer > 0) {
+                    activeLine = toiletJoeState.joe.speechText;
+                } else if (toiletJoeState.phase === 'dialog_intro') {
+                    activeLine = JOE_INTRO_LINES[toiletJoeState.dialogIndex] || '';
+                } else if (toiletJoeState.phase === 'slave_dialog') {
+                    activeLine = JOE_SLAVE_LINES[toiletJoeState.dialogIndex] || '';
+                } else if (toiletJoeState.phase === 'pop_dialog') {
+                    activeLine = JOE_POPULATION_LINES[toiletJoeState.dialogIndex] || '';
+                } else if (toiletJoeState.phase === 'punish_beating' && toiletJoeState.dialogIndex < JOE_PUNISH_START_LINES.length) {
+                    if (toiletJoeState.punishMode === 'overchild') {
+                        activeLine = JOE_OVERCHILD_START_LINES[0];
+                    } else if (toiletJoeState.punishMode === 'levy_short') {
+                        activeLine = JOE_LEVY_FAIL_LINES[0];
+                    } else {
+                        activeLine = JOE_PUNISH_START_LINES[toiletJoeState.dialogIndex] || '';
+                    }
+                } else if (toiletJoeState.phase === 'punish_dialog_end') {
+                    activeLine = toiletJoeState.slaveRulesActive
+                        ? JOE_SLAVE_END_LINES[0]
+                        : JOE_PUNISH_END_LINES[0];
+                }
+
+                if (activeLine) {
+                    drawJoeSpeechBubble(toiletJoeState.joe, activeLine);
+                }
+            }
+        }
+
+        // Реплики диких обезьян при появлении в зоне видимости игрока
+        const WILD_MONKEY_REMARKS = [
+            'тварь',
+            'эта новая обезьяна странная',
+            'я слышал она грызет свои яйца',
+            'о боже только не она',
+            'блин',
+            'дерьмо',
+            'дурная',
+            'придурок',
+            'задрала',
+            'снова она',
+            'что у нее с ногами?...',
+            'ем',
+            'что с ней?',
+            'пипец она конченая'
+        ];
+        let globalMonkeyRemarkCooldown = 1.5;
+
+        const foodState = {
+            value: 100,
+            max: 100,
+            hungerTimer: 0,
+            regenTimer: 0,
+            starveDamageTimer: 0,
+            timeSinceLastDamage: 999,
+            selfBitesUsed: 0,
+            maxSelfBites: 2,
+            failedSelfBite: false,
+            starvingActive: false,
+            starveProgress: 35,
+            starvePhrases: ['ГРЫЗИ СВОИ ЯЙЦА', 'ГРЫЗИ НОГУ', 'ЖРИ РУКУ']
+        };
+
+        const lowHpState = {
+            beatTimer: 0,
+            panicTimer: 0,
+            phrases: [
+                'ты сейчас сдохнешь',
+                'БЕГИ!!!',
+                'Я умру',
+                'Я должен жить',
+                'Он меня прикончит',
+                'Я ничтожество',
+                'Я голодный',
+                'Я хочу ссать',
+                'Помощь, мне нужна помощь'
+            ]
+        };
+
+        // Цикл суток: утро 90с, день 180с, закат 60с, ночь 180с
+        const MORNING_DURATION = 90;
+        const DAY_DURATION = 180;
+        const SUNSET_DURATION = 60;
+        const NIGHT_DURATION = 180;
+        const DAY_NIGHT_CYCLE = MORNING_DURATION + DAY_DURATION + SUNSET_DURATION + NIGHT_DURATION;
+
+        let dayNightElapsed = 0;
+        const dayNightVisualState = {
+            mode: 'morning',
+            intensity: 0,
+            progress: 0,
+            parallaxX: 0,
+            parallaxY: 0,
+            spreadFactor: 1
+        };
+
+        let atmosphericMotes = [];
+
+        const keys = {};
+        let isDraggingMap = false;
+        let dragStartX = 0;
+        let dragStartY = 0;
+        let cameraStartX = 0;
+        let cameraStartY = 0;
+
+        const joystick = {
+            active: false,
+            touchId: null,
+            dx: 0,
+            dy: 0,
+            maxRadius: 36
+        };
+
+        function randomRange(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            minimapCanvas.width = 132;
+            minimapCanvas.height = 132;
+        }
+
+        function isOutOfPlayerView(x, y, margin = 110) {
+            const halfW = (canvas.width / 2) / camera.zoom + margin;
+            const halfH = (canvas.height / 2) / camera.zoom + margin;
+            return (
+                x < camera.x - halfW ||
+                x > camera.x + halfW ||
+                y < camera.y - halfH ||
+                y > camera.y + halfH
+            );
+        }
+
+        function initAtmosphericMotes() {
+            atmosphericMotes = [];
+            for (let i = 0; i < 60; i++) {
+                atmosphericMotes.push({
+                    x: randomRange(0, WORLD_WIDTH),
+                    y: randomRange(0, WORLD_HEIGHT),
+                    vx: randomRange(4, 14),
+                    vy: randomRange(-6, 6),
+                    depth: randomRange(0.4, 1.2)
+                });
+            }
+        }
+
+        function lerpColor(c1, c2, t) {
+            const k = Math.max(0, Math.min(1, t));
+            return {
+                r: Math.round(c1.r + (c2.r - c1.r) * k),
+                g: Math.round(c1.g + (c2.g - c1.g) * k),
+                b: Math.round(c1.b + (c2.b - c1.b) * k)
+            };
+        }
+
+        function rgbaStr(c, alpha) {
+            return `rgba(${c.r}, ${c.g}, ${c.b}, ${Math.max(0, Math.min(1, alpha)).toFixed(4)})`;
+        }
+
+        function createWildMonkey(isBaby = false) {
+            let wx = randomRange(220, WORLD_WIDTH - 220);
+            let wy = randomRange(220, WORLD_HEIGHT - 220);
+
+            for (let attempt = 0; attempt < 60; attempt++) {
+                const cx = randomRange(220, WORLD_WIDTH - 220);
+                const cy = randomRange(220, WORLD_HEIGHT - 220);
+                const farFromPlayer = !monkey || Math.hypot(cx - monkey.x, cy - monkey.y) > 420;
+                const offscreen = !isBaby || isOutOfPlayerView(cx, cy, 140);
+                const clearTree = !trees.some(t => Math.hypot(t.x - cx, t.y - cy) < t.radius + 40);
+                if (farFromPlayer && offscreen && clearTree) {
+                    wx = cx;
+                    wy = cy;
+                    break;
+                }
+            }
+
+            return {
+                x: wx,
+                y: wy,
+                angle: randomRange(0, Math.PI * 2),
+                speed: isBaby ? 155 : 140,
+                walkCycle: randomRange(0, Math.PI * 2),
+                isMoving: false,
+                hp: isBaby ? 9 : 19,
+                maxHp: isBaby ? 9 : 19,
+                damage: isBaby ? 1 : 2,
+                attackTimer: 0,
+                attackCooldown: 0,
+                hurtTimer: 0,
+                wanderTimer: randomRange(1.0, 3.0),
+                wanderAngle: randomRange(0, Math.PI * 2),
+                aggro: false,
+                targetAlly: null,
+                friendlyLocked: false,
+                nearPlayerTime: 0,
+                sleepNearTime: 0,
+                nightAwakeChase: false,
+                scale: isBaby ? 0.65 : 1,
+                isAdult: !isBaby,
+                growthTimer: 0,
+                remarkCooldown: randomRange(1.5, 5.5),
+                speechText: '',
+                speechTimer: 0,
+                poopTimer: randomRange(14, 30),
+                forageCooldown: randomRange(5, 13),
+                targetFood: null
+            };
+        }
+
+        function spawnWildMonkeys() {
+            wildMonkeys = [];
+            for (let i = 0; i < TARGET_WILD_MONKEYS; i++) {
+                wildMonkeys.push(createWildMonkey(false));
+            }
+        }
+
+        function updateAtmosphericMotes(dt) {
+            if (atmosphericMotes.length === 0) initAtmosphericMotes();
+            for (const m of atmosphericMotes) {
+                m.x += m.vx * m.depth * dt;
+                m.y += m.vy * m.depth * dt;
+
+                if (m.x > WORLD_WIDTH + 60) m.x = -60;
+                if (m.x < -60) m.x = WORLD_WIDTH + 60;
+                if (m.y > WORLD_HEIGHT + 60) m.y = -60;
+                if (m.y < -60) m.y = WORLD_HEIGHT + 60;
+            }
+        }
+
+        function updateDayNightCycle(dt) {
+            if (!dayNightOverlay) return;
+            dayNightElapsed = (dayNightElapsed + dt) % DAY_NIGHT_CYCLE;
+            updateAtmosphericMotes(dt);
+            updateDayHud();
+
+            const morningEnd = MORNING_DURATION;
+            const dayEnd = morningEnd + DAY_DURATION;
+            const sunsetEnd = dayEnd + SUNSET_DURATION;
+
+            let r = 0;
+            let g = 0;
+            let b = 0;
+            let alpha = 0;
+            let vignetteStrength = 0;
+            let mode = 'none';
+            let intensity = 0;
+            let progress = 0;
+
+            if (dayNightElapsed < morningEnd) {
+                const t = dayNightElapsed / MORNING_DURATION;
+                const bell = Math.sin(t * Math.PI);
+                const smooth = t * t * (3 - 2 * t);
+
+                const nightTone = { r: 14, g: 18, b: 40 };
+                const roseTone = { r: 188, g: 112, b: 128 };
+                const peachGoldTone = { r: 214, g: 158, b: 92 };
+
+                const dawnColor = t < 0.45
+                    ? lerpColor(nightTone, roseTone, t / 0.45)
+                    : lerpColor(roseTone, peachGoldTone, (t - 0.45) / 0.55);
+
+                r = dawnColor.r;
+                g = dawnColor.g;
+                b = dawnColor.b;
+                alpha = 0.56 * (1 - smooth * 0.85);
+                vignetteStrength = 0.72 * (1 - smooth * 0.88);
+                mode = 'morning';
+                intensity = Math.pow(Math.max(0, bell), 0.72);
+                progress = t;
+            } else if (dayNightElapsed < dayEnd) {
+                mode = 'none';
+            } else if (dayNightElapsed < sunsetEnd) {
+                const t = (dayNightElapsed - dayEnd) / SUNSET_DURATION;
+                const bell = Math.sin(t * Math.PI);
+                const smooth = t * t * (3 - 2 * t);
+
+                const amberTone = { r: 196, g: 98, b: 36 };
+                const lilacTone = { r: 122, g: 56, b: 108 };
+                const nightTone = { r: 12, g: 16, b: 38 };
+
+                const duskColor = t < 0.55
+                    ? lerpColor(amberTone, lilacTone, t / 0.55)
+                    : lerpColor(lilacTone, nightTone, (t - 0.55) / 0.45);
+
+                r = duskColor.r;
+                g = duskColor.g;
+                b = duskColor.b;
+                alpha = 0.14 + bell * 0.10 + smooth * 0.30;
+                vignetteStrength = 0.22 + smooth * 0.48;
+                mode = 'sunset';
+                intensity = Math.pow(Math.max(0, bell), 0.72);
+                progress = t;
+            } else {
+                r = 8;
+                g = 14;
+                b = 34;
+                alpha = 0.56;
+                vignetteStrength = 0.72;
+                mode = 'none';
+            }
+
+            dayNightVisualState.mode = mode;
+            dayNightVisualState.intensity = intensity;
+            dayNightVisualState.progress = progress;
+
+            dayNightOverlay.style.backgroundColor = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+            dayNightOverlay.style.opacity = alpha > 0.005 ? '1' : '0';
+            dayNightOverlay.style.boxShadow = vignetteStrength > 0.01
+                ? `inset 0 0 135px rgba(4, 8, 20, ${Math.min(0.88, vignetteStrength).toFixed(3)})`
+                : 'none';
+        }
+
+        function drawScreenSunbeams(time) {
+            if (dayNightVisualState.mode === 'none' || dayNightVisualState.intensity <= 0.01) {
+                return;
+            }
+
+            const isSunset = dayNightVisualState.mode === 'sunset';
+            const vis = dayNightVisualState.intensity;
+            const prog = dayNightVisualState.progress;
+
+            let primaryCore, secondaryMid, outerHalo, moteColor;
+            if (isSunset) {
+                const cAmber = { r: 255, g: 176, b: 68 };
+                const cOrange = { r: 255, g: 122, b: 58 };
+                const cLilac = { r: 214, g: 112, b: 168 };
+
+                primaryCore = prog < 0.5
+                    ? lerpColor(cAmber, cOrange, prog * 2)
+                    : lerpColor(cOrange, cLilac, (prog - 0.5) * 2);
+                secondaryMid = lerpColor(cOrange, cLilac, prog * 0.85);
+                outerHalo = lerpColor(cAmber, cLilac, prog);
+                moteColor = lerpColor({ r: 255, g: 210, b: 130 }, { r: 245, g: 165, b: 205 }, prog);
+            } else {
+                const cSoftPink = { r: 255, g: 174, b: 192 };
+                const cPeach = { r: 255, g: 202, b: 138 };
+                const cWarmGold = { r: 255, g: 226, b: 145 };
+
+                primaryCore = prog < 0.5
+                    ? lerpColor(cSoftPink, cPeach, prog * 2)
+                    : lerpColor(cPeach, cWarmGold, (prog - 0.5) * 2);
+                secondaryMid = lerpColor(cSoftPink, cPeach, prog);
+                outerHalo = lerpColor(cPeach, cWarmGold, prog * 0.8);
+                moteColor = lerpColor({ r: 255, g: 210, b: 215 }, { r: 255, g: 240, b: 185 }, prog);
+            }
+
+            const w = canvas.width;
+            const h = canvas.height;
+            const diag = Math.hypot(w, h);
+
+            const px = dayNightVisualState.parallaxX;
+            const py = dayNightVisualState.parallaxY;
+            const spread = dayNightVisualState.spreadFactor;
+
+            const originX = -Math.max(90, w * 0.11) + px * 0.85;
+            const originY = -Math.max(90, h * 0.13) + py * 0.85;
+
+            const angleToTopRight = Math.atan2(0 - originY, w - originX);
+            const angleToBottomLeft = Math.atan2(h - originY, 0 - originX);
+            const rawMin = Math.min(angleToTopRight, angleToBottomLeft) + 0.05;
+            const rawMax = Math.max(angleToTopRight, angleToBottomLeft) - 0.05;
+            const centerAngle = (rawMin + rawMax) * 0.5 + (px - py) * 0.00055;
+            const halfSpan = ((rawMax - rawMin) * 0.5) * spread;
+            const minAngle = centerAngle - halfSpan;
+            const maxAngle = centerAngle + halfSpan;
+
+            const rayConfigs = [
+                { t: 0.07, startW: 6,  endW: 44, lenMul: 1.02, alphaMul: 0.90, phase: 0.4, depth: 0.85 },
+                { t: 0.21, startW: 11, endW: 78, lenMul: 1.14, alphaMul: 1.05, phase: 1.5, depth: 1.15 },
+                { t: 0.36, startW: 5,  endW: 36, lenMul: 0.95, alphaMul: 0.85, phase: 2.7, depth: 0.75 },
+                { t: 0.50, startW: 13, endW: 88, lenMul: 1.18, alphaMul: 1.10, phase: 3.9, depth: 1.25 },
+                { t: 0.65, startW: 7,  endW: 50, lenMul: 1.05, alphaMul: 0.92, phase: 5.1, depth: 0.95 },
+                { t: 0.80, startW: 10, endW: 72, lenMul: 1.10, alphaMul: 1.00, phase: 6.2, depth: 1.10 },
+                { t: 0.93, startW: 6,  endW: 40, lenMul: 0.92, alphaMul: 0.82, phase: 7.4, depth: 0.80 }
+            ];
+
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+
+            ctx.save();
+            if (typeof ctx.filter !== 'undefined') {
+                ctx.filter = 'blur(12px)';
+            }
+
+            for (const cfg of rayConfigs) {
+                const sway = Math.sin(time * 0.55 + cfg.phase) * 0.02;
+                const depthAngularShift = ((px * 0.0009 - py * 0.0007) * (cfg.depth - 1)) +
+                    Math.sin((camera.x * 0.0035 + camera.y * 0.0025) + cfg.phase) * 0.028;
+                const angle = minAngle + (maxAngle - minAngle) * cfg.t + sway + depthAngularShift;
+
+                const canopyMorph = 1 + 0.18 * Math.sin((camera.x * 0.0045 - camera.y * 0.0035) * cfg.depth + cfg.phase);
+                const breathe = (0.80 + 0.20 * Math.sin(time * 0.95 + cfg.phase * 1.3)) *
+                    (0.88 + 0.12 * Math.cos((camera.x + camera.y) * 0.003 + cfg.phase));
+                const widthPulse = (1 + 0.07 * Math.cos(time * 0.7 + cfg.phase)) * canopyMorph;
+
+                const dirX = Math.cos(angle);
+                const dirY = Math.sin(angle);
+                const perpX = -dirY;
+                const perpY = dirX;
+
+                const rayLen = diag * 1.15 * cfg.lenMul;
+                const endX = originX + dirX * rayLen;
+                const endY = originY + dirY * rayLen;
+
+                const startHalfW = cfg.startW * widthPulse;
+                const endHalfW = cfg.endW * widthPulse * (0.92 + 0.16 * spread);
+                const peakAlpha = 0.115 * cfg.alphaMul * vis * breathe;
+
+                const outerGrad = ctx.createLinearGradient(originX, originY, endX, endY);
+                outerGrad.addColorStop(0.0, rgbaStr(primaryCore, peakAlpha * 0.75));
+                outerGrad.addColorStop(0.22, rgbaStr(primaryCore, peakAlpha));
+                outerGrad.addColorStop(0.58, rgbaStr(secondaryMid, peakAlpha * 0.58));
+                outerGrad.addColorStop(0.86, rgbaStr(outerHalo, peakAlpha * 0.18));
+                outerGrad.addColorStop(1.0, rgbaStr(outerHalo, 0));
+
+                ctx.beginPath();
+                ctx.moveTo(originX - perpX * startHalfW, originY - perpY * startHalfW);
+                ctx.lineTo(originX + perpX * startHalfW, originY + perpY * startHalfW);
+                ctx.lineTo(endX + perpX * endHalfW, endY + perpY * endHalfW);
+                ctx.lineTo(endX - perpX * endHalfW, endY - perpY * endHalfW);
+                ctx.closePath();
+                ctx.fillStyle = outerGrad;
+                ctx.fill();
+
+                const coreStartW = startHalfW * 0.42;
+                const coreEndW = endHalfW * 0.34;
+                const coreGrad = ctx.createLinearGradient(originX, originY, endX, endY);
+                coreGrad.addColorStop(0.0, rgbaStr(primaryCore, peakAlpha * 0.65));
+                coreGrad.addColorStop(0.25, rgbaStr(primaryCore, peakAlpha * 0.85));
+                coreGrad.addColorStop(0.62, rgbaStr(secondaryMid, peakAlpha * 0.36));
+                coreGrad.addColorStop(1.0, rgbaStr(outerHalo, 0));
+
+                ctx.beginPath();
+                ctx.moveTo(originX - perpX * coreStartW, originY - perpY * coreStartW);
+                ctx.lineTo(originX + perpX * coreStartW, originY + perpY * coreStartW);
+                ctx.lineTo(endX + perpX * coreEndW, endY + perpY * coreEndW);
+                ctx.lineTo(endX - perpX * coreEndW, endY - perpY * coreEndW);
+                ctx.closePath();
+                ctx.fillStyle = coreGrad;
+                ctx.fill();
+            }
+
+            ctx.restore();
+
+            for (let i = 0; i < 42; i++) {
+                const seed1 = Math.sin(i * 91.7) * 43758.5453;
+                const f1 = seed1 - Math.floor(seed1);
+                const seed2 = Math.sin(i * 157.3) * 29411.137;
+                const f2 = seed2 - Math.floor(seed2);
+                const depth = 0.25 + f1 * 0.45;
+
+                const rawX = f1 * w + time * (5 + f2 * 8) - camera.x * depth * 0.35;
+                const rawY = f2 * h + Math.sin(time * 0.7 + i) * 12 + time * 3 - camera.y * depth * 0.35;
+                const pxMote = (((rawX % (w + 40)) + (w + 40)) % (w + 40)) - 20;
+                const pyMote = (((rawY % (h + 40)) + (h + 40)) % (h + 40)) - 20;
+
+                const radius = 0.55 + f1 * 0.9;
+                const twinkle = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(time * (1.6 + f2 * 1.8) + i));
+                const mAlpha = 0.22 * vis * twinkle;
+                const glowR = radius * 2.1;
+
+                const bokehGrad = ctx.createRadialGradient(pxMote, pyMote, 0.1, pxMote, pyMote, glowR);
+                bokehGrad.addColorStop(0, rgbaStr(moteColor, mAlpha));
+                bokehGrad.addColorStop(0.5, rgbaStr(primaryCore, mAlpha * 0.35));
+                bokehGrad.addColorStop(1, rgbaStr(primaryCore, 0));
+
+                ctx.fillStyle = bokehGrad;
+                ctx.beginPath();
+                ctx.arc(pxMote, pyMote, glowR, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.restore();
+        }
+
+        function playHeartbeatSound(intensity = 1) {
+            try {
+                if (!audioCtx) {
+                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContextClass) {
+                        audioCtx = new AudioContextClass();
+                    }
+                }
+                if (!audioCtx) return;
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+
+                const now = audioCtx.currentTime;
+                const gainLevel = Math.min(0.45, 0.14 + intensity * 0.28);
+
+                const osc1 = audioCtx.createOscillator();
+                const gain1 = audioCtx.createGain();
+                osc1.type = 'sine';
+                osc1.frequency.setValueAtTime(68, now);
+                osc1.frequency.exponentialRampToValueAtTime(34, now + 0.12);
+                gain1.gain.setValueAtTime(gainLevel, now);
+                gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+                osc1.connect(gain1);
+                gain1.connect(caveLowpassFilter || audioCtx.destination);
+                osc1.start(now);
+                osc1.stop(now + 0.15);
+
+                const osc2 = audioCtx.createOscillator();
+                const gain2 = audioCtx.createGain();
+                osc2.type = 'sine';
+                osc2.frequency.setValueAtTime(56, now + 0.18);
+                osc2.frequency.exponentialRampToValueAtTime(28, now + 0.32);
+                gain2.gain.setValueAtTime(gainLevel * 0.85, now + 0.18);
+                gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+                osc2.connect(gain2);
+                gain2.connect(caveLowpassFilter || audioCtx.destination);
+                osc2.start(now + 0.18);
+                osc2.stop(now + 0.35);
+            } catch (err) {
+                // Игнорируем ограничения автовоспроизведения до первого клика
+            }
+        }
+
+        function spawnPanicThought() {
+            if (!panicThoughtsLayer) return;
+            const phrase = lowHpState.phrases[Math.floor(Math.random() * lowHpState.phrases.length)];
+            const el = document.createElement('div');
+            el.className = 'panic-thought';
+            el.textContent = phrase;
+            el.style.left = `${randomRange(8, 68)}%`;
+            el.style.top = `${randomRange(12, 82)}%`;
+            el.style.fontSize = `${Math.floor(randomRange(14, 24))}px`;
+            panicThoughtsLayer.appendChild(el);
+
+            setTimeout(() => {
+                if (el.parentNode) {
+                    el.parentNode.removeChild(el);
+                }
+            }, 2600);
+        }
+
+        function generateWorld() {
+            grassPatches = [];
+            grassBlades = [];
+            flowers = [];
+            stones = [];
+            trees = [];
+            poopPiles = [];
+            playerHit100PoopTriggered = false;
+
+            const patchColors = ['#3d6b28', '#335920', '#487a30', '#2e511c'];
+            for (let i = 0; i < 85; i++) {
+                grassPatches.push({
+                    x: randomRange(100, WORLD_WIDTH - 100),
+                    y: randomRange(100, WORLD_HEIGHT - 100),
+                    radius: randomRange(90, 240),
+                    color: patchColors[Math.floor(Math.random() * patchColors.length)]
+                });
+            }
+
+            for (let i = 0; i < 1600; i++) {
+                grassBlades.push({
+                    x: randomRange(20, WORLD_WIDTH - 20),
+                    y: randomRange(20, WORLD_HEIGHT - 20),
+                    height: randomRange(6, 13),
+                    phase: randomRange(0, Math.PI * 2),
+                    color: Math.random() < 0.5 ? '#558b38' : '#689f38'
+                });
+            }
+
+            const flowerColors = ['#fff59d', '#ffab91', '#f48fb1', '#90caf9', '#ffffff'];
+            for (let i = 0; i < 420; i++) {
+                flowers.push({
+                    x: randomRange(30, WORLD_WIDTH - 30),
+                    y: randomRange(30, WORLD_HEIGHT - 30),
+                    size: randomRange(2.4, 4.4),
+                    color: flowerColors[Math.floor(Math.random() * flowerColors.length)]
+                });
+            }
+
+            for (let i = 0; i < 95; i++) {
+                const radius = randomRange(12, 28);
+                const vertices = [];
+                const count = 7;
+                for (let v = 0; v < count; v++) {
+                    const angle = (v / count) * Math.PI * 2;
+                    const dist = radius * randomRange(0.78, 1.12);
+                    vertices.push({
+                        x: Math.cos(angle) * dist,
+                        y: Math.sin(angle) * dist
+                    });
+                }
+                stones.push({
+                    x: randomRange(60, WORLD_WIDTH - 60),
+                    y: randomRange(60, WORLD_HEIGHT - 60),
+                    radius,
+                    vertices,
+                    color: Math.random() < 0.5 ? '#78909c' : '#90a4ae'
+                });
+            }
+
+            for (let i = 0; i < 140; i++) {
+                const x = randomRange(90, WORLD_WIDTH - 90);
+                const y = randomRange(90, WORLD_HEIGHT - 90);
+                const radius = randomRange(34, 58);
+
+                const tooClose = trees.some(t => Math.hypot(t.x - x, t.y - y) < (t.radius + radius) * 0.85);
+                if (tooClose) continue;
+
+                const isPine = Math.random() < 0.35;
+                trees.push({
+                    x,
+                    y,
+                    radius,
+                    type: isPine ? 'pine' : 'oak',
+                    swayPhase: randomRange(0, Math.PI * 2),
+                    colors: isPine
+                        ? ['#1b4d27', '#256333', '#317a41']
+                        : ['#266124', '#337d30', '#44993f']
+                });
+            }
+
+            bushes = [];
+            for (let i = 0; i < 75; i++) {
+                const x = randomRange(80, WORLD_WIDTH - 80);
+                const y = randomRange(80, WORLD_HEIGHT - 80);
+                const radius = randomRange(18, 26);
+
+                const tooCloseTree = trees.some(t => Math.hypot(t.x - x, t.y - y) < t.radius + radius + 14);
+                const tooCloseStone = stones.some(s => Math.hypot(s.x - x, s.y - y) < s.radius + radius + 12);
+                const tooCloseBush = bushes.some(b => Math.hypot(b.x - x, b.y - y) < b.radius + radius + 20);
+                if (tooCloseTree || tooCloseStone || tooCloseBush) continue;
+
+                bushes.push({
+                    x,
+                    y,
+                    radius,
+                    berries: 0,
+                    berryOffsets: [
+                        { dx: -7, dy: -4 },
+                        { dx: 6, dy: -5 },
+                        { dx: 0, dy: 6 }
+                    ]
+                });
+            }
+
+            const shuffledBushes = [...bushes].sort(() => Math.random() - 0.5);
+            for (let i = 0; i < Math.min(18, shuffledBushes.length); i++) {
+                shuffledBushes[i].berries = 3;
+            }
+
+            treeBananas = [];
+            const availableTrees = [...trees].sort(() => Math.random() - 0.5);
+            for (let i = 0; i < Math.min(24, availableTrees.length); i++) {
+                const t = availableTrees[i];
+                treeBananas.push({
+                    tree: t,
+                    offsetX: randomRange(-t.radius * 0.35, t.radius * 0.35),
+                    offsetY: randomRange(-t.radius * 0.35, t.radius * 0.35)
+                });
+            }
+
+            crawlingBugs = [];
+            for (let i = 0; i < 22; i++) {
+                crawlingBugs.push({
+                    x: randomRange(80, WORLD_WIDTH - 80),
+                    y: randomRange(80, WORLD_HEIGHT - 80),
+                    angle: randomRange(0, Math.PI * 2),
+                    speed: randomRange(28, 48),
+                    turnTimer: randomRange(1.0, 3.5),
+                    legPhase: randomRange(0, Math.PI * 2)
+                });
+            }
+
+            caves = [];
+            for (let attempt = 0; attempt < 240 && caves.length < 6; attempt++) {
+                const cx = randomRange(240, WORLD_WIDTH - 240);
+                const cy = randomRange(240, WORLD_HEIGHT - 240);
+                const radius = 46;
+                const exitAngle = randomRange(0, Math.PI * 2);
+
+                const tooCloseCave = caves.some(c => Math.hypot(c.x - cx, c.y - cy) < 520);
+                const tooCloseTree = trees.some(t => Math.hypot(t.x - cx, t.y - cy) < t.radius + radius + 36);
+                const tooCloseStone = stones.some(s => Math.hypot(s.x - cx, s.y - cy) < s.radius + radius + 28);
+                if (tooCloseCave || tooCloseTree || tooCloseStone) continue;
+
+                const rockRing = [];
+                const segments = 14;
+                for (let s = 0; s < segments; s++) {
+                    const a = (s / segments) * Math.PI * 2;
+                    const diff = Math.abs(Math.atan2(Math.sin(a - exitAngle), Math.cos(a - exitAngle)));
+                    if (diff < 0.62) continue;
+                    rockRing.push({
+                        x: Math.cos(a) * (radius + randomRange(4, 12)),
+                        y: Math.sin(a) * (radius + randomRange(4, 12)),
+                        r: randomRange(14, 21),
+                        color: s % 2 === 0 ? '#546e7a' : '#455a64'
+                    });
+                }
+
+                caves.push({
+                    x: cx,
+                    y: cy,
+                    radius,
+                    exitAngle,
+                    rockRing
+                });
+            }
+        }
+
+        function respawnBananaOffscreen(bananaObj) {
+            const candidates = trees.filter(t =>
+                t !== bananaObj.tree &&
+                !treeBananas.some(b => b.tree === t) &&
+                isOutOfPlayerView(t.x, t.y, 120)
+            );
+            const fallback = trees.filter(t => t !== bananaObj.tree && !treeBananas.some(b => b.tree === t));
+            const pool = candidates.length > 0 ? candidates : (fallback.length > 0 ? fallback : trees);
+            const nextTree = pool[Math.floor(Math.random() * pool.length)];
+
+            bananaObj.tree = nextTree;
+            bananaObj.offsetX = randomRange(-nextTree.radius * 0.35, nextTree.radius * 0.35);
+            bananaObj.offsetY = randomRange(-nextTree.radius * 0.35, nextTree.radius * 0.35);
+        }
+
+        function respawnBugOffscreen(bugObj) {
+            for (let attempt = 0; attempt < 40; attempt++) {
+                const nx = randomRange(80, WORLD_WIDTH - 80);
+                const ny = randomRange(80, WORLD_HEIGHT - 80);
+                if (isOutOfPlayerView(nx, ny, 120)) {
+                    bugObj.x = nx;
+                    bugObj.y = ny;
+                    bugObj.angle = randomRange(0, Math.PI * 2);
+                    return;
+                }
+            }
+            bugObj.x = randomRange(80, WORLD_WIDTH - 80);
+            bugObj.y = randomRange(80, WORLD_HEIGHT - 80);
+        }
+
+        function respawnSingleBerryOffscreen() {
+            const candidates = bushes.filter(b => b.berries < 3 && isOutOfPlayerView(b.x, b.y, 120));
+            const fallback = bushes.filter(b => b.berries < 3);
+            const pool = candidates.length > 0 ? candidates : fallback;
+            if (pool.length > 0) {
+                const chosenBush = pool[Math.floor(Math.random() * pool.length)];
+                chosenBush.berries += 1;
+            }
+        }
+
+        function spawnFloatingText(x, y, text, color = '#ffffff', fontSize = 18) {
+            floatingTexts.push({
+                x,
+                y,
+                text,
+                color,
+                fontSize,
+                alpha: 1,
+                vy: -42
+            });
+        }
+
+        function spawnPoopAt(m, isPlayer = false) {
+            if (!m || m.hp <= 0) return;
+            const scale = m.scale || 1;
+            const backDist = 18 * scale;
+            const px = m.x - Math.cos(m.angle) * backDist;
+            const py = m.y - Math.sin(m.angle) * backDist;
+
+            const poopObj = {
+                x: px,
+                y: py,
+                scale,
+                life: 60,
+                maxLife: 60,
+                fromPlayer: isPlayer
+            };
+            poopPiles.push(poopObj);
+            if (poopPiles.length > 50) {
+                poopPiles.shift();
+            }
+
+            const visibleToPlayer = !isOutOfPlayerView(m.x, m.y, -10) || !isOutOfPlayerView(px, py, -10);
+            if (isPlayer || visibleToPlayer) {
+                playPoopSound(isPlayer ? 0.72 : 0.52);
+                spawnFloatingText(px, py - 14, '💩', '#d7ccc8', isPlayer ? 20 : 18);
+            }
+
+            if (isPlayer && !isNightTime()) {
+                const others = [...wildMonkeys, ...allyMonkeys];
+                for (const other of others) {
+                    if (!other || other.hp <= 0 || other.aggro) continue;
+                    const dist = Math.hypot(other.x - px, other.y - py);
+                    const seenByOther = dist <= 420 && !isOutOfPlayerView(other.x, other.y, -15);
+                    if (seenByOther && Math.random() < 0.30) {
+                        other.targetFood = {
+                            type: 'poop',
+                            target: poopObj,
+                            x: px,
+                            y: py,
+                            reach: 28
+                        };
+                    }
+                }
+            }
+        }
+
+        function checkPlayerHundredFoodPoop() {
+            if (!monkey || monkey.hp <= 0) return;
+            if (Math.ceil(foodState.value) >= 100 && !playerHit100PoopTriggered) {
+                playerHit100PoopTriggered = true;
+                spawnPoopAt(monkey, true);
+            } else if (foodState.value < 95) {
+                playerHit100PoopTriggered = false;
+            }
+        }
+
+        function findNearestFoodForMonkey(m) {
+            if (isNightTime()) return null;
+            let best = null;
+            let bestDist = 520;
+
+            for (const b of treeBananas) {
+                const bx = b.tree.x + b.offsetX;
+                const by = b.tree.y + b.offsetY;
+                const d = Math.hypot(m.x - bx, m.y - by);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = { type: 'banana', target: b, x: bx, y: by, reach: b.tree.radius + 14 };
+                }
+            }
+
+            for (const bug of crawlingBugs) {
+                const d = Math.hypot(m.x - bug.x, m.y - bug.y);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = { type: 'bug', target: bug, x: bug.x, y: bug.y, reach: 30 };
+                }
+            }
+
+            for (const bush of bushes) {
+                if (bush.berries <= 0) continue;
+                const d = Math.hypot(m.x - bush.x, m.y - bush.y);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = { type: 'berry', target: bush, x: bush.x, y: bush.y, reach: bush.radius + 16 };
+                }
+            }
+
+            for (const poop of poopPiles) {
+                if (!poop.fromPlayer || poop.life <= 0) continue;
+                const d = Math.hypot(m.x - poop.x, m.y - poop.y);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = { type: 'poop', target: poop, x: poop.x, y: poop.y, reach: 28 };
+                }
+            }
+
+            return best;
+        }
+
+        function monkeyConsumeFood(m, foodItem) {
+            if (!m || !foodItem || isNightTime()) return;
+
+            if (foodItem.type === 'banana') {
+                respawnBananaOffscreen(foodItem.target);
+            } else if (foodItem.type === 'bug') {
+                respawnBugOffscreen(foodItem.target);
+            } else if (foodItem.type === 'berry') {
+                foodItem.target.berries = Math.max(0, foodItem.target.berries - 1);
+                respawnSingleBerryOffscreen();
+            } else if (foodItem.type === 'poop') {
+                const idx = poopPiles.indexOf(foodItem.target);
+                if (idx !== -1) {
+                    poopPiles.splice(idx, 1);
+                }
+            }
+
+            if (!isOutOfPlayerView(m.x, m.y, -10)) {
+                playEatSound(0.45, false);
+                const icon = foodItem.type === 'poop' ? '💩' : (foodItem.type === 'bug' ? '🪲' : '🍌');
+                spawnFloatingText(m.x, m.y - 22, icon, '#fff59d', 16);
+            }
+        }
+
+        function updatePoopPiles(dt) {
+            for (let i = poopPiles.length - 1; i >= 0; i--) {
+                poopPiles[i].life -= dt;
+                if (poopPiles[i].life <= 0) {
+                    poopPiles.splice(i, 1);
+                }
+            }
+        }
+
+        function updateFoodSourcesAndProximity(dt) {
+            for (const bug of crawlingBugs) {
+                bug.turnTimer -= dt;
+                if (bug.turnTimer <= 0) {
+                    bug.angle += randomRange(-1.4, 1.4);
+                    bug.turnTimer = randomRange(1.2, 3.2);
+                }
+                bug.x += Math.cos(bug.angle) * bug.speed * dt;
+                bug.y += Math.sin(bug.angle) * bug.speed * dt;
+                bug.legPhase += dt * 18;
+
+                if (bug.x < 50 || bug.x > WORLD_WIDTH - 50) {
+                    bug.angle = Math.PI - bug.angle;
+                    bug.x = Math.max(50, Math.min(WORLD_WIDTH - 50, bug.x));
+                }
+                if (bug.y < 50 || bug.y > WORLD_HEIGHT - 50) {
+                    bug.angle = -bug.angle;
+                    bug.y = Math.max(50, Math.min(WORLD_HEIGHT - 50, bug.y));
+                }
+            }
+
+            if (!monkey || monkey.hp <= 0) {
+                nearestFoodAction = null;
+                eatActionBtn.classList.remove('visible');
+                return;
+            }
+
+            let bestAction = null;
+            let bestDist = Infinity;
+
+            for (const b of treeBananas) {
+                const bx = b.tree.x + b.offsetX;
+                const by = b.tree.y + b.offsetY;
+                const dist = Math.hypot(monkey.x - bx, monkey.y - by);
+                if (dist <= b.tree.radius + 24 && dist < bestDist) {
+                    bestDist = dist;
+                    bestAction = {
+                        type: 'banana',
+                        target: b,
+                        x: bx,
+                        y: by,
+                        gain: 30,
+                        label: '🍌 Есть (+30)'
+                    };
+                }
+            }
+
+            for (const bug of crawlingBugs) {
+                const dist = Math.hypot(monkey.x - bug.x, monkey.y - bug.y);
+                if (dist <= 48 && dist < bestDist) {
+                    bestDist = dist;
+                    bestAction = {
+                        type: 'bug',
+                        target: bug,
+                        x: bug.x,
+                        y: bug.y,
+                        gain: 30,
+                        label: '🪲 Есть (+30)'
+                    };
+                }
+            }
+
+            for (const bush of bushes) {
+                if (bush.berries <= 0) continue;
+                const dist = Math.hypot(monkey.x - bush.x, monkey.y - bush.y);
+                if (dist <= bush.radius + 28 && dist < bestDist) {
+                    bestDist = dist;
+                    bestAction = {
+                        type: 'berry',
+                        target: bush,
+                        x: bush.x,
+                        y: bush.y,
+                        gain: 10,
+                        label: '🍒 Есть ягоду (+10)'
+                    };
+                }
+            }
+
+            for (const poop of poopPiles) {
+                if (poop.fromPlayer || poop.life <= 0) continue;
+                const dist = Math.hypot(monkey.x - poop.x, monkey.y - poop.y);
+                if (dist <= 38 && dist < bestDist) {
+                    bestDist = dist;
+                    bestAction = {
+                        type: 'poop',
+                        target: poop,
+                        x: poop.x,
+                        y: poop.y,
+                        gain: 15,
+                        label: '💩 Есть (+15)'
+                    };
+                }
+            }
+
+            nearestFoodAction = bestAction;
+            if (nearestFoodAction) {
+                eatActionBtn.textContent = nearestFoodAction.label;
+                eatActionBtn.classList.add('visible');
+            } else {
+                eatActionBtn.classList.remove('visible');
+            }
+        }
+
+        function consumeNearestFood(e) {
+            if (e) e.stopPropagation();
+            startForestSound();
+            if (!monkey || !nearestFoodAction) return;
+
+            const action = nearestFoodAction;
+            foodState.value = Math.min(foodState.max, foodState.value + action.gain);
+            playEatSound();
+
+            if (foodState.starvingActive && foodState.value > 0) {
+                foodState.starvingActive = false;
+                starvePanel.classList.remove('visible');
+            }
+
+            if (action.type === 'poop') {
+                spawnFloatingText(monkey.x, monkey.y - 14, `+${action.gain} 🍗 (💩)`, '#d7ccc8');
+            } else {
+                spawnFloatingText(monkey.x, monkey.y - 14, `+${action.gain} 🍗`, '#aed581');
+            }
+
+            if (action.type === 'banana') {
+                respawnBananaOffscreen(action.target);
+                triggerJoeRuleViolation('Правило нарушено: нельзя есть бананы!');
+            } else if (action.type === 'bug') {
+                respawnBugOffscreen(action.target);
+            } else if (action.type === 'berry') {
+                action.target.berries = Math.max(0, action.target.berries - 1);
+                respawnSingleBerryOffscreen();
+            } else if (action.type === 'poop') {
+                const idx = poopPiles.indexOf(action.target);
+                if (idx !== -1) {
+                    poopPiles.splice(idx, 1);
+                }
+            }
+
+            checkPlayerHundredFoodPoop();
+            updateFoodSourcesAndProximity(0);
+        }
+
+        eatActionBtn.addEventListener('click', consumeNearestFood);
+        eatActionBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            consumeNearestFood(e);
+        }, { passive: false });
+
+        function spawnMonkey() {
+            let spawnX = WORLD_WIDTH / 2;
+            let spawnY = WORLD_HEIGHT / 2;
+
+            for (let attempt = 0; attempt < 80; attempt++) {
+                const candidateX = randomRange(320, WORLD_WIDTH - 320);
+                const candidateY = randomRange(320, WORLD_HEIGHT - 320);
+
+                const blockedByTree = trees.some(t => Math.hypot(t.x - candidateX, t.y - candidateY) < t.radius + 42);
+                const blockedByStone = stones.some(s => Math.hypot(s.x - candidateX, s.y - candidateY) < s.radius + 36);
+
+                if (!blockedByTree && !blockedByStone) {
+                    spawnX = candidateX;
+                    spawnY = candidateY;
+                    break;
+                }
+            }
+
+            monkey = {
+                x: spawnX,
+                y: spawnY,
+                angle: 0,
+                speed: 225,
+                walkCycle: 0,
+                isMoving: false,
+                hp: 19,
+                maxHp: 19,
+                attackTimer: 0,
+                attackCooldown: 0,
+                hurtTimer: 0,
+                scale: 1
+            };
+
+            camera.x = spawnX;
+            camera.y = spawnY;
+        }
+
+        function triggerFriendshipHearts(parentMonkey) {
+            if (isNightTime()) return;
+            for (let i = 0; i < 3; i++) {
+                heartParticles.push({
+                    x: parentMonkey.x + (i - 1) * 18,
+                    y: parentMonkey.y - 20,
+                    vy: -36 - i * 4,
+                    alpha: 1,
+                    delay: i * 0.16,
+                    timer: 0
+                });
+            }
+
+            setTimeout(() => {
+                if (isNightTime()) return;
+                const baby = {
+                    x: parentMonkey.x + 28,
+                    y: parentMonkey.y + 22,
+                    angle: 0,
+                    speed: 205,
+                    walkCycle: 0,
+                    isMoving: false,
+                    hp: 15,
+                    maxHp: 15,
+                    damage: 1,
+                    attackTimer: 0,
+                    attackCooldown: 0,
+                    hurtTimer: 0,
+                    scale: 0.65,
+                    isAdult: false,
+                    growthTimer: 0,
+                    name: 'Малыш',
+                    parentRef: parentMonkey,
+                    poopTimer: randomRange(16, 32),
+                    forageCooldown: randomRange(6, 14),
+                    targetFood: null
+                };
+                allyMonkeys.push(baby);
+                pendingBabyMonkey = baby;
+
+                if (toiletJoeState.rulesActive && allyMonkeys.length > toiletJoeState.maxChildrenLimit) {
+                    toiletJoeState.ruleViolated = true;
+                    toiletJoeState.pendingPunishment = true;
+                    toiletJoeState.punishMode = 'overchild';
+                    spawnFloatingText(monkey.x, monkey.y - 34, 'Нарушен лимит детей!', '#ff5252', 15);
+                }
+
+                babyNameInput.value = '';
+                nameModal.classList.add('open');
+                setTimeout(() => babyNameInput.focus(), 50);
+            }, 1350);
+        }
+
+        function confirmBabyName() {
+            if (pendingBabyMonkey) {
+                const val = babyNameInput.value.trim();
+                if (val) {
+                    pendingBabyMonkey.name = val;
+                }
+                pendingBabyMonkey = null;
+            }
+            nameModal.classList.remove('open');
+        }
+
+        saveBabyNameBtn.addEventListener('click', confirmBabyName);
+        babyNameInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                confirmBabyName();
+            }
+        });
+
+        function performPlayerAttack() {
+            startForestSound();
+            if (!monkey || monkey.hp <= 0 || monkey.attackCooldown > 0) return;
+
+            monkey.attackTimer = 0.25;
+            monkey.attackCooldown = 0.42;
+
+            if (toiletJoeState.noFightingAllowed && toiletJoeState.rulesActive && !toiletJoeState.ruleViolated) {
+                toiletJoeState.ruleViolated = true;
+                toiletJoeState.pendingPunishment = true;
+                toiletJoeState.punishMode = 'rules';
+                spawnFloatingText(monkey.x, monkey.y - 32, 'Правило нарушено: драться нельзя!', '#ff5252', 15);
+            }
+
+            const hitRange = 64;
+
+            if (toiletJoeState.active) {
+                if (toiletJoeState.joe && Math.hypot(toiletJoeState.joe.x - monkey.x, toiletJoeState.joe.y - monkey.y) <= hitRange + 14) {
+                    damageJoeEntity(toiletJoeState.joe, 2);
+                }
+                for (let eIdx = toiletJoeState.escorts.length - 1; eIdx >= 0; eIdx--) {
+                    const esc = toiletJoeState.escorts[eIdx];
+                    if (Math.hypot(esc.x - monkey.x, esc.y - monkey.y) <= hitRange + 8) {
+                        damageJoeEntity(esc, 2);
+                    }
+                }
+            }
+
+            for (let i = wildMonkeys.length - 1; i >= 0; i--) {
+                const wm = wildMonkeys[i];
+                const dist = Math.hypot(wm.x - monkey.x, wm.y - monkey.y);
+                if (dist <= hitRange) {
+                    wm.hp -= 2;
+                    wm.hurtTimer = 0.22;
+                    wm.aggro = true;
+                    wm.targetAlly = null;
+                    wm.nightAwakeChase = isNightTime();
+                    wm.friendlyLocked = false;
+                    spawnFloatingText(wm.x, wm.y - 26, '-2', '#ff5252', 17);
+
+                    if (wm.hp <= 0) {
+                        spawnFloatingText(wm.x, wm.y - 16, '💀', '#ffffff', 28);
+                        wildMonkeys.splice(i, 1);
+                    }
+                }
+            }
+        }
+
+        attackBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            performPlayerAttack();
+        });
+
+        attackBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            performPlayerAttack();
+        }, { passive: false });
+
+        function damagePlayer(amount) {
+            if (!monkey || monkey.hp <= 0) return;
+            monkey.hp = Math.max(0, monkey.hp - amount);
+            monkey.hurtTimer = 0.25;
+            foodState.timeSinceLastDamage = 0;
+            spawnFloatingText(monkey.x, monkey.y - 28, `-${amount}`, '#ff1744', 18);
+
+            if (
+                (toiletJoeState.phase === 'punish_beating' || toiletJoeState.phase === 'punish_dialog_end') &&
+                monkey.hp < 1
+            ) {
+                monkey.hp = 1;
+            }
+
+            if (monkey.hp <= 0) {
+                spawnFloatingText(monkey.x, monkey.y - 16, '💀', '#ffffff', 30);
+                setTimeout(() => {
+                    foodState.value = 100;
+                    foodState.selfBitesUsed = 0;
+                    foodState.failedSelfBite = false;
+                    foodState.starveDamageTimer = 0;
+                    foodState.starvingActive = false;
+                    playerHit100PoopTriggered = false;
+                    starvePanel.classList.remove('visible');
+                    spawnMonkey();
+                }, 1400);
+            }
+        }
+
+        function resolveObstacles(x, y, radius) {
+            let nx = Math.max(40, Math.min(WORLD_WIDTH - 40, x));
+            let ny = Math.max(40, Math.min(WORLD_HEIGHT - 40, y));
+
+            for (const t of trees) {
+                const trunkR = t.radius * 0.26;
+                const dx = nx - t.x;
+                const dy = ny - t.y;
+                const dist = Math.hypot(dx, dy);
+                const minDist = trunkR + radius;
+                if (dist < minDist && dist > 0.001) {
+                    nx = t.x + (dx / dist) * minDist;
+                    ny = t.y + (dy / dist) * minDist;
+                }
+            }
+
+            for (const s of stones) {
+                const dx = nx - s.x;
+                const dy = ny - s.y;
+                const dist = Math.hypot(dx, dy);
+                const minDist = s.radius * 0.85 + radius;
+                if (dist < minDist && dist > 0.001) {
+                    nx = s.x + (dx / dist) * minDist;
+                    ny = s.y + (dy / dist) * minDist;
+                }
+            }
+
+            for (const cave of caves) {
+                const dx = nx - cave.x;
+                const dy = ny - cave.y;
+                const dist = Math.hypot(dx, dy);
+                const angleFromCenter = Math.atan2(dy, dx);
+                const angleDiff = Math.abs(Math.atan2(
+                    Math.sin(angleFromCenter - cave.exitAngle),
+                    Math.cos(angleFromCenter - cave.exitAngle)
+                ));
+                const isEntranceSector = angleDiff < 0.72;
+
+                if (!isEntranceSector) {
+                    const outerWallR = cave.radius + 14 + radius;
+                    const innerWallR = cave.radius - radius * 0.75;
+
+                    if (dist >= cave.radius && dist < outerWallR && dist > 0.001) {
+                        nx = cave.x + (dx / dist) * outerWallR;
+                        ny = cave.y + (dy / dist) * outerWallR;
+                    } else if (dist < cave.radius && dist > innerWallR && dist > 0.001) {
+                        nx = cave.x + (dx / dist) * innerWallR;
+                        ny = cave.y + (dy / dist) * innerWallR;
+                    }
+                }
+            }
+
+            return { x: nx, y: ny };
+        }
+
+        function updateCaveState(dt) {
+            if (!monkey || monkey.hp <= 0) {
+                activeCave = null;
+                caveOverlayAlpha = Math.max(0, caveOverlayAlpha - dt * 5);
+                updateCaveAudioMuffle(caveOverlayAlpha);
+                return;
+            }
+
+            let inside = null;
+            for (const cave of caves) {
+                const dist = Math.hypot(monkey.x - cave.x, monkey.y - cave.y);
+                if (dist <= cave.radius + 22) {
+                    inside = cave;
+                    break;
+                }
+            }
+
+            activeCave = inside;
+            const targetAlpha = activeCave ? 1 : 0;
+            caveOverlayAlpha += (targetAlpha - caveOverlayAlpha) * Math.min(1, dt * 14);
+            updateCaveAudioMuffle(caveOverlayAlpha);
+        }
+
+        function updatePlayerMonkey(dt) {
+            if (!monkey) return;
+
+            if (monkey.attackTimer > 0) monkey.attackTimer = Math.max(0, monkey.attackTimer - dt);
+            if (monkey.attackCooldown > 0) monkey.attackCooldown = Math.max(0, monkey.attackCooldown - dt);
+            if (monkey.hurtTimer > 0) monkey.hurtTimer = Math.max(0, monkey.hurtTimer - dt);
+
+            if (monkey.hp <= 0) {
+                syncWalkAudio(playerWalkAudio, false);
+                return;
+            }
+
+            let moveX = joystick.dx;
+            let moveY = joystick.dy;
+
+            if (keys['KeyW'] || keys['ArrowUp']) moveY -= 1;
+            if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
+            if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+            if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+            const lockedByJoe = isPlayerLockedByJoe() || (toiletJoeState.phase === 'punish_dialog_end');
+            const mag = Math.hypot(moveX, moveY);
+            if (!lockedByJoe && mag > 0.05) {
+                const normX = moveX / Math.max(1, mag);
+                const normY = moveY / Math.max(1, mag);
+
+                const nextPos = resolveObstacles(
+                    monkey.x + normX * monkey.speed * dt,
+                    monkey.y + normY * monkey.speed * dt,
+                    18
+                );
+                monkey.x = nextPos.x;
+                monkey.y = nextPos.y;
+                monkey.angle = Math.atan2(normY, normX);
+                monkey.isMoving = true;
+                monkey.walkCycle += dt * 13;
+
+                syncWalkAudio(playerWalkAudio, true, 0.36, 1.0);
+            } else {
+                monkey.isMoving = false;
+                syncWalkAudio(playerWalkAudio, false);
+            }
+        }
+
+        function updateSingleMonkey(wm, dt) {
+            if (wm.attackTimer > 0) wm.attackTimer = Math.max(0, wm.attackTimer - dt);
+            if (wm.attackCooldown > 0) wm.attackCooldown = Math.max(0, wm.attackCooldown - dt);
+            if (wm.hurtTimer > 0) wm.hurtTimer = Math.max(0, wm.hurtTimer - dt);
+            if (wm.speechTimer > 0) {
+                wm.speechTimer = Math.max(0, wm.speechTimer - dt);
+                if (wm.speechTimer <= 0) {
+                    wm.speechText = '';
+                }
+            }
+            if (wm.remarkCooldown > 0) {
+                wm.remarkCooldown = Math.max(0, wm.remarkCooldown - dt);
+            }
+
+            const nightNow = isNightTime();
+
+            // Ночью все обезьяны на карте спят: не какают, не едят, не показывают обычных диалогов
+            if (nightNow) {
+                wm.targetFood = null;
+                wm.targetAlly = null;
+                wm.friendlyLocked = false;
+                wm.nearPlayerTime = 0;
+
+                if (wm.nightAwakeChase && monkey && monkey.hp > 0) {
+                    if (isOutOfPlayerView(wm.x, wm.y, 35)) {
+                        wm.nightAwakeChase = false;
+                        wm.aggro = false;
+                        wm.isMoving = false;
+                        wm.sleepNearTime = 0;
+                        wm.speechText = '';
+                        wm.speechTimer = 0;
+                        return;
+                    }
+
+                    const dx = monkey.x - wm.x;
+                    const dy = monkey.y - wm.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > 40) {
+                        const nextPos = resolveObstacles(
+                            wm.x + (dx / dist) * (wm.speed * 1.25) * dt,
+                            wm.y + (dy / dist) * (wm.speed * 1.25) * dt,
+                            18
+                        );
+                        wm.x = nextPos.x;
+                        wm.y = nextPos.y;
+                        wm.angle = Math.atan2(dy, dx);
+                        wm.isMoving = true;
+                        wm.walkCycle += dt * 13;
+                    } else {
+                        wm.isMoving = false;
+                        wm.angle = Math.atan2(dy, dx);
+                        if (wm.attackCooldown <= 0) {
+                            wm.attackTimer = 0.25;
+                            wm.attackCooldown = 1.0;
+                            damagePlayer(wm.damage || 2);
+                        }
+                    }
+                    return;
+                }
+
+                // Спящая обезьяна: если игрок стоит рядом 10 секунд — встаёт, ругается и бьёт
+                wm.isMoving = false;
+                wm.aggro = false;
+                if (monkey && monkey.hp > 0 && Math.hypot(monkey.x - wm.x, monkey.y - wm.y) <= 125) {
+                    wm.sleepNearTime = (wm.sleepNearTime || 0) + dt;
+                    if (wm.sleepNearTime >= 10) {
+                        wm.sleepNearTime = 0;
+                        wm.nightAwakeChase = true;
+                        wm.aggro = true;
+                        wm.speechText = NIGHT_WAKE_PHRASES[Math.floor(Math.random() * NIGHT_WAKE_PHRASES.length)];
+                        wm.speechTimer = 3.6;
+                    }
+                } else {
+                    wm.sleepNearTime = Math.max(0, (wm.sleepNearTime || 0) - dt * 0.5);
+                }
+                return;
+            }
+
+            wm.nightAwakeChase = false;
+            wm.sleepNearTime = 0;
+
+            wm.poopTimer = (wm.poopTimer ?? randomRange(14, 30)) - dt;
+            if (wm.poopTimer <= 0) {
+                wm.poopTimer = randomRange(16, 34);
+                spawnPoopAt(wm, false);
+            }
+
+            if (!wm.isAdult) {
+                wm.growthTimer = (wm.growthTimer || 0) + dt;
+                if (wm.growthTimer >= 35) {
+                    wm.isAdult = true;
+                    wm.scale = 1;
+                    wm.speed = 140;
+                    const hpRatio = wm.maxHp > 0 ? wm.hp / wm.maxHp : 1;
+                    wm.maxHp = 19;
+                    wm.hp = Math.max(1, Math.round(19 * hpRatio));
+                    wm.damage = 2;
+                    if (!isOutOfPlayerView(wm.x, wm.y, 40)) {
+                        spawnFloatingText(wm.x, wm.y - 26, '✨ Выросла!', '#ffe082', 15);
+                    }
+                }
+            }
+
+            if (
+                monkey &&
+                monkey.hp > 0 &&
+                !wm.aggro &&
+                !wm.targetAlly &&
+                !wm.friendlyLocked &&
+                !isOutOfPlayerView(wm.x, wm.y, -24)
+            ) {
+                if (wm.remarkCooldown <= 0 && globalMonkeyRemarkCooldown <= 0 && !wm.speechText) {
+                    wm.remarkCooldown = randomRange(6.0, 13.0);
+                    if (Math.random() < 0.38) {
+                        wm.speechText = WILD_MONKEY_REMARKS[Math.floor(Math.random() * WILD_MONKEY_REMARKS.length)];
+                        wm.speechTimer = 3.2;
+                        globalMonkeyRemarkCooldown = 3.8;
+                    }
+                }
+            }
+
+            if (monkey && monkey.hp > 0 && !wm.aggro && !wm.targetAlly && !wm.friendlyLocked) {
+                const distToPlayer = Math.hypot(monkey.x - wm.x, monkey.y - wm.y);
+                if (distToPlayer <= 135) {
+                    wm.nearPlayerTime += dt;
+                    if (wm.nearPlayerTime >= 10) {
+                        wm.nearPlayerTime = 0;
+                        if (Math.random() < 0.5) {
+                            wm.aggro = true;
+                            spawnFloatingText(wm.x, wm.y - 30, '😡', '#ff5252', 26);
+                        } else {
+                            wm.friendlyLocked = true;
+                            triggerFriendshipHearts(wm);
+                        }
+                    }
+                } else {
+                    wm.nearPlayerTime = Math.max(0, wm.nearPlayerTime - dt * 0.5);
+                }
+            }
+
+            // Если ребёнок игрока ударил эту обезьяну — дикая обезьяна может бить ребёнка в ответ
+            if (wm.targetAlly && allyMonkeys.includes(wm.targetAlly) && wm.targetAlly.hp > 0) {
+                const child = wm.targetAlly;
+                const dx = child.x - wm.x;
+                const dy = child.y - wm.y;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist > 38) {
+                    const nextPos = resolveObstacles(
+                        wm.x + (dx / dist) * (wm.speed * 1.15) * dt,
+                        wm.y + (dy / dist) * (wm.speed * 1.15) * dt,
+                        18
+                    );
+                    wm.x = nextPos.x;
+                    wm.y = nextPos.y;
+                    wm.angle = Math.atan2(dy, dx);
+                    wm.isMoving = true;
+                    wm.walkCycle += dt * 12;
+                } else {
+                    wm.isMoving = false;
+                    wm.angle = Math.atan2(dy, dx);
+                    if (wm.attackCooldown <= 0) {
+                        wm.attackTimer = 0.25;
+                        wm.attackCooldown = 1.0;
+                        child.hp = Math.max(0, child.hp - (wm.damage || 2));
+                        child.hurtTimer = 0.22;
+                        spawnFloatingText(child.x, child.y - 24, `-${wm.damage || 2}`, '#ff5252', 16);
+                        if (child.hp <= 0) {
+                            spawnFloatingText(child.x, child.y - 16, '💀', '#ffffff', 24);
+                            const cIdx = allyMonkeys.indexOf(child);
+                            if (cIdx !== -1) allyMonkeys.splice(cIdx, 1);
+                            wm.targetAlly = null;
+                        }
+                    }
+                }
+                return;
+            } else {
+                wm.targetAlly = null;
+            }
+
+            if (wm.aggro && monkey && monkey.hp > 0) {
+                if (isOutOfPlayerView(wm.x, wm.y, 40)) {
+                    wm.aggro = false;
+                    wm.isMoving = false;
+                    wm.wanderTimer = randomRange(1.2, 2.8);
+                    wm.wanderAngle = randomRange(0, Math.PI * 2);
+                    return;
+                }
+
+                const dx = monkey.x - wm.x;
+                const dy = monkey.y - wm.y;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist > 44) {
+                    const nextPos = resolveObstacles(
+                        wm.x + (dx / dist) * (wm.speed * 1.25) * dt,
+                        wm.y + (dy / dist) * (wm.speed * 1.25) * dt,
+                        18
+                    );
+                    wm.x = nextPos.x;
+                    wm.y = nextPos.y;
+                    wm.angle = Math.atan2(dy, dx);
+                    wm.isMoving = true;
+                    wm.walkCycle += dt * 12;
+                } else {
+                    wm.isMoving = false;
+                    wm.angle = Math.atan2(dy, dx);
+                    if (wm.attackCooldown <= 0) {
+                        wm.attackTimer = 0.25;
+                        wm.attackCooldown = 1.05;
+                        damagePlayer(wm.damage || 2);
+                    }
+                }
+            } else {
+                if (wm.targetFood) {
+                    let valid = true;
+                    let fx = wm.targetFood.x;
+                    let fy = wm.targetFood.y;
+                    if (wm.targetFood.type === 'banana') {
+                        fx = wm.targetFood.target.tree.x + wm.targetFood.target.offsetX;
+                        fy = wm.targetFood.target.tree.y + wm.targetFood.target.offsetY;
+                    } else if (wm.targetFood.type === 'bug') {
+                        fx = wm.targetFood.target.x;
+                        fy = wm.targetFood.target.y;
+                    } else if (wm.targetFood.type === 'berry') {
+                        if (wm.targetFood.target.berries <= 0) valid = false;
+                        fx = wm.targetFood.target.x;
+                        fy = wm.targetFood.target.y;
+                    } else if (wm.targetFood.type === 'poop') {
+                        if (!poopPiles.includes(wm.targetFood.target) || wm.targetFood.target.life <= 0) valid = false;
+                        fx = wm.targetFood.target.x;
+                        fy = wm.targetFood.target.y;
+                    }
+
+                    if (!valid) {
+                        wm.targetFood = null;
+                    } else {
+                        const dx = fx - wm.x;
+                        const dy = fy - wm.y;
+                        const dist = Math.hypot(dx, dy);
+                        if (dist > (wm.targetFood.reach || 24)) {
+                            const nextPos = resolveObstacles(
+                                wm.x + (dx / dist) * (wm.speed * 0.9) * dt,
+                                wm.y + (dy / dist) * (wm.speed * 0.9) * dt,
+                                18
+                            );
+                            wm.x = nextPos.x;
+                            wm.y = nextPos.y;
+                            wm.angle = Math.atan2(dy, dx);
+                            wm.isMoving = true;
+                            wm.walkCycle += dt * 10;
+                            return;
+                        } else {
+                            monkeyConsumeFood(wm, wm.targetFood);
+                            wm.targetFood = null;
+                            wm.forageCooldown = randomRange(8, 18);
+                            wm.isMoving = false;
+                            return;
+                        }
+                    }
+                } else {
+                    wm.forageCooldown = (wm.forageCooldown ?? randomRange(5, 13)) - dt;
+                    if (wm.forageCooldown <= 0) {
+                        wm.forageCooldown = randomRange(7, 16);
+                        if (Math.random() < 0.72) {
+                            wm.targetFood = findNearestFoodForMonkey(wm);
+                        }
+                    }
+                }
+
+                wm.wanderTimer -= dt;
+                if (wm.wanderTimer <= 0) {
+                    wm.wanderTimer = randomRange(1.5, 4.0);
+                    wm.wanderAngle = randomRange(0, Math.PI * 2);
+                }
+
+                const nextPos = resolveObstacles(
+                    wm.x + Math.cos(wm.wanderAngle) * (wm.speed * 0.55) * dt,
+                    wm.y + Math.sin(wm.wanderAngle) * (wm.speed * 0.55) * dt,
+                    18
+                );
+                wm.x = nextPos.x;
+                wm.y = nextPos.y;
+                wm.angle = wm.wanderAngle;
+                wm.isMoving = true;
+                wm.walkCycle += dt * 8;
+            }
+        }
+
+        function updateAllyMonkeys(dt) {
+            if (!monkey) return;
+
+            for (let i = allyMonkeys.length - 1; i >= 0; i--) {
+                const ally = allyMonkeys[i];
+                if (ally.attackTimer > 0) ally.attackTimer = Math.max(0, ally.attackTimer - dt);
+                if (ally.attackCooldown > 0) ally.attackCooldown = Math.max(0, ally.attackCooldown - dt);
+                if (ally.hurtTimer > 0) ally.hurtTimer = Math.max(0, ally.hurtTimer - dt);
+
+                if (isNightTime()) {
+                    ally.targetFood = null;
+                    ally.isMoving = false;
+                    continue;
+                }
+
+                ally.poopTimer = (ally.poopTimer ?? randomRange(16, 32)) - dt;
+                if (ally.poopTimer <= 0) {
+                    ally.poopTimer = randomRange(18, 36);
+                    spawnPoopAt(ally, false);
+                }
+
+                if (!ally.isAdult) {
+                    ally.growthTimer += dt;
+                    if (ally.growthTimer >= 35) {
+                        ally.isAdult = true;
+                        ally.scale = 0.95;
+                        ally.maxHp = 20;
+                        ally.hp = 20;
+                        ally.damage = 2;
+                        spawnFloatingText(ally.x, ally.y - 26, '✨ Вырос!', '#c5e1a5', 16);
+                    }
+                }
+
+                let targetEnemy = null;
+                let nearestEnemyDist = 260;
+                for (const wm of wildMonkeys) {
+                    if (wm === ally.parentRef) continue;
+                    if (!wm.aggro) continue;
+                    const d = Math.hypot(wm.x - ally.x, wm.y - ally.y);
+                    if (d < nearestEnemyDist) {
+                        nearestEnemyDist = d;
+                        targetEnemy = wm;
+                    }
+                }
+
+                if (targetEnemy) {
+                    const dx = targetEnemy.x - ally.x;
+                    const dy = targetEnemy.y - ally.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > 40) {
+                        const nextPos = resolveObstacles(
+                            ally.x + (dx / dist) * ally.speed * dt,
+                            ally.y + (dy / dist) * ally.speed * dt,
+                            14
+                        );
+                        ally.x = nextPos.x;
+                        ally.y = nextPos.y;
+                        ally.angle = Math.atan2(dy, dx);
+                        ally.isMoving = true;
+                        ally.walkCycle += dt * 13;
+                    } else {
+                        ally.isMoving = false;
+                        ally.angle = Math.atan2(dy, dx);
+                        if (ally.attackCooldown <= 0) {
+                            ally.attackTimer = 0.22;
+                            ally.attackCooldown = 0.85;
+                            targetEnemy.hp -= ally.damage;
+                            targetEnemy.hurtTimer = 0.2;
+                            if (!ally.isAdult) {
+                                targetEnemy.targetAlly = ally;
+                            }
+                            spawnFloatingText(targetEnemy.x, targetEnemy.y - 24, `-${ally.damage}`, '#ffcc80', 15);
+                            const idx = wildMonkeys.indexOf(targetEnemy);
+                            if (targetEnemy.hp <= 0 && idx !== -1) {
+                                spawnFloatingText(targetEnemy.x, targetEnemy.y - 16, '💀', '#ffffff', 26);
+                                wildMonkeys.splice(idx, 1);
+                            }
+                        }
+                    }
+                } else if (ally.targetFood) {
+                    let valid = true;
+                    let fx = ally.targetFood.x;
+                    let fy = ally.targetFood.y;
+                    if (ally.targetFood.type === 'banana') {
+                        fx = ally.targetFood.target.tree.x + ally.targetFood.target.offsetX;
+                        fy = ally.targetFood.target.tree.y + ally.targetFood.target.offsetY;
+                    } else if (ally.targetFood.type === 'bug') {
+                        fx = ally.targetFood.target.x;
+                        fy = ally.targetFood.target.y;
+                    } else if (ally.targetFood.type === 'berry') {
+                        if (ally.targetFood.target.berries <= 0) valid = false;
+                        fx = ally.targetFood.target.x;
+                        fy = ally.targetFood.target.y;
+                    } else if (ally.targetFood.type === 'poop') {
+                        if (!poopPiles.includes(ally.targetFood.target) || ally.targetFood.target.life <= 0) valid = false;
+                        fx = ally.targetFood.target.x;
+                        fy = ally.targetFood.target.y;
+                    }
+
+                    if (!valid) {
+                        ally.targetFood = null;
+                    } else {
+                        const dx = fx - ally.x;
+                        const dy = fy - ally.y;
+                        const dist = Math.hypot(dx, dy);
+                        if (dist > (ally.targetFood.reach || 24)) {
+                            const nextPos = resolveObstacles(
+                                ally.x + (dx / dist) * ally.speed * dt,
+                                ally.y + (dy / dist) * ally.speed * dt,
+                                14
+                            );
+                            ally.x = nextPos.x;
+                            ally.y = nextPos.y;
+                            ally.angle = Math.atan2(dy, dx);
+                            ally.isMoving = true;
+                            ally.walkCycle += dt * 12;
+                        } else {
+                            monkeyConsumeFood(ally, ally.targetFood);
+                            ally.targetFood = null;
+                            ally.forageCooldown = randomRange(9, 19);
+                            ally.isMoving = false;
+                        }
+                    }
+                } else {
+                    ally.forageCooldown = (ally.forageCooldown ?? randomRange(6, 14)) - dt;
+                    if (ally.forageCooldown <= 0) {
+                        ally.forageCooldown = randomRange(8, 18);
+                        if (Math.random() < 0.65) {
+                            ally.targetFood = findNearestFoodForMonkey(ally);
+                        }
+                    }
+
+                    const dx = monkey.x - ally.x;
+                    const dy = monkey.y - ally.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > 58) {
+                        const nextPos = resolveObstacles(
+                            ally.x + (dx / dist) * ally.speed * dt,
+                            ally.y + (dy / dist) * ally.speed * dt,
+                            14
+                        );
+                        ally.x = nextPos.x;
+                        ally.y = nextPos.y;
+                        ally.angle = Math.atan2(dy, dx);
+                        ally.isMoving = true;
+                        ally.walkCycle += dt * 12;
+                    } else {
+                        ally.isMoving = false;
+                    }
+                }
+            }
+        }
+
+        function updateOtherMonkeysWalkSound() {
+            const allOtherMonkeys = [...wildMonkeys, ...allyMonkeys];
+            if (!monkey || monkey.hp <= 0) {
+                for (const other of allOtherMonkeys) {
+                    syncWalkAudio(getMonkeyWalkAudio(other), false);
+                }
+                return;
+            }
+
+            const caveDamp = getCaveDampMultiplier();
+            const maxHearDistance = 420;
+            for (const other of allOtherMonkeys) {
+                const audio = getMonkeyWalkAudio(other);
+                if (!other || other.hp <= 0 || !other.isMoving || isOutOfPlayerView(other.x, other.y, -20)) {
+                    syncWalkAudio(audio, false);
+                    continue;
+                }
+
+                const dist = Math.hypot(other.x - monkey.x, other.y - monkey.y);
+                const proximity = Math.max(0, Math.min(1, 1 - dist / maxHearDistance));
+                const gain = (0.02 + Math.pow(proximity, 1.45) * 0.14) * caveDamp;
+                syncWalkAudio(audio, true, gain, 0.96);
+            }
+        }
+
+        function updateFoodSystem(dt) {
+            if (!monkey || monkey.hp <= 0) return;
+
+            foodState.timeSinceLastDamage += dt;
+
+            if (foodState.value > 0) {
+                foodState.hungerTimer += dt;
+                if (foodState.hungerTimer >= 2.0) {
+                    const steps = Math.floor(foodState.hungerTimer / 2.0);
+                    foodState.hungerTimer -= steps * 2.0;
+                    foodState.value = Math.max(0, foodState.value - steps);
+                }
+            }
+
+            if (
+                monkey.hp < monkey.maxHp &&
+                foodState.timeSinceLastDamage >= 7.0 &&
+                foodState.value >= 5
+            ) {
+                foodState.regenTimer += dt;
+                if (foodState.regenTimer >= 1.5) {
+                    foodState.regenTimer -= 1.5;
+                    monkey.hp = Math.min(monkey.maxHp, monkey.hp + 1);
+                    foodState.value = Math.max(0, foodState.value - 5);
+                    spawnFloatingText(monkey.x, monkey.y - 26, '+1 ❤️', '#69f0ae', 15);
+                }
+            } else {
+                foodState.regenTimer = 0;
+            }
+
+            foodValueEl.textContent = Math.ceil(foodState.value);
+            checkPlayerHundredFoodPoop();
+
+            if (foodState.value <= 20) {
+                foodHud.classList.add('critical');
+            } else {
+                foodHud.classList.remove('critical');
+            }
+
+            if (foodState.value <= 0) {
+                if (foodState.selfBitesUsed < foodState.maxSelfBites && !foodState.failedSelfBite) {
+                    if (!foodState.starvingActive) {
+                        foodState.starvingActive = true;
+                        foodState.starveProgress = 35;
+                        const phrase = foodState.starvePhrases[Math.floor(Math.random() * foodState.starvePhrases.length)];
+                        starveTextEl.textContent = phrase;
+                        starvePanel.classList.add('visible');
+                    }
+                } else {
+                    if (foodState.starvingActive) {
+                        foodState.starvingActive = false;
+                        starvePanel.classList.remove('visible');
+                    }
+                    foodState.starveDamageTimer += dt;
+                    if (foodState.starveDamageTimer >= 1.0) {
+                        foodState.starveDamageTimer -= 1.0;
+                        damagePlayer(1);
+                    }
+                }
+            } else {
+                foodState.starveDamageTimer = 0;
+                foodState.failedSelfBite = false;
+            }
+
+            if (foodState.starvingActive) {
+                foodState.starveProgress = Math.max(0, foodState.starveProgress - 26 * dt);
+                starveBarFill.style.width = `${foodState.starveProgress}%`;
+
+                if (foodState.starveProgress <= 0) {
+                    foodState.starvingActive = false;
+                    foodState.failedSelfBite = true;
+                    foodState.selfBitesUsed += 1;
+                    foodState.starveDamageTimer = 0;
+                    starvePanel.classList.remove('visible');
+                    spawnFloatingText(monkey.x, monkey.y - 26, 'Не успел! Голод...', '#ff5252', 16);
+                }
+            }
+        }
+
+        function handleStarveMash(e) {
+            if (e) e.stopPropagation();
+            startForestSound();
+            if (!monkey || monkey.hp <= 0 || !foodState.starvingActive) return;
+
+            foodState.starveProgress = Math.min(100, foodState.starveProgress + 24);
+            starveBarFill.style.width = `${foodState.starveProgress}%`;
+
+            if (foodState.starveProgress >= 100) {
+                foodState.starvingActive = false;
+                foodState.selfBitesUsed += 1;
+                foodState.value = 35;
+                foodState.starveDamageTimer = 0;
+                starvePanel.classList.remove('visible');
+                playEatSound();
+                damagePlayer(3);
+                const leftCount = Math.max(0, foodState.maxSelfBites - foodState.selfBitesUsed);
+                spawnFloatingText(monkey.x, monkey.y - 36, `+35 🍗 (осталось ${leftCount})`, '#ffab91', 15);
+            }
+        }
+
+        starveMashBtn.addEventListener('click', handleStarveMash);
+        starveMashBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            handleStarveMash(e);
+        }, { passive: false });
+
+        function updateLowHpEffects(dt) {
+            if (!monkey || monkey.hp <= 0 || monkey.hp > 10) {
+                if (lowHpOverlay) lowHpOverlay.style.opacity = '0';
+                lowHpState.beatTimer = 0;
+                lowHpState.panicTimer = 0;
+                return;
+            }
+
+            const severity = Math.max(0, Math.min(1, (11 - monkey.hp) / 10));
+            const beatInterval = Math.max(0.45, 1.15 - severity * 0.65);
+
+            lowHpState.beatTimer += dt;
+            if (lowHpState.beatTimer >= beatInterval) {
+                lowHpState.beatTimer -= beatInterval;
+                playHeartbeatSound(severity);
+            }
+
+            const pulse = Math.pow(Math.max(0, Math.sin((lowHpState.beatTimer / beatInterval) * Math.PI)), 2);
+            const baseOpacity = 0.25 + severity * 0.45;
+            if (lowHpOverlay) {
+                lowHpOverlay.style.opacity = Math.min(0.95, baseOpacity + pulse * 0.3).toFixed(3);
+            }
+
+            if (monkey.hp < 3) {
+                lowHpState.panicTimer += dt;
+                if (lowHpState.panicTimer >= 0.85) {
+                    lowHpState.panicTimer = 0;
+                    spawnPanicThought();
+                }
+            } else {
+                lowHpState.panicTimer = 0;
+            }
+        }
+
+        function updateFloatingTexts(dt) {
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y += ft.vy * dt;
+                ft.alpha -= dt * 0.85;
+                if (ft.alpha <= 0) {
+                    floatingTexts.splice(i, 1);
+                }
+            }
+
+            for (let i = heartParticles.length - 1; i >= 0; i--) {
+                const hp = heartParticles[i];
+                hp.timer += dt;
+                if (hp.timer < hp.delay) continue;
+                hp.y += hp.vy * dt;
+                hp.alpha -= dt * 0.75;
+                if (hp.alpha <= 0) {
+                    heartParticles.splice(i, 1);
+                }
+            }
+        }
+
+        function updateCamera(dt) {
+            const prevCamX = camera.x;
+            const prevCamY = camera.y;
+
+            if (monkey && !isDraggingMap) {
+                const lerp = Math.min(1, dt * 6.5);
+                camera.x += (monkey.x - camera.x) * lerp;
+                camera.y += (monkey.y - camera.y) * lerp;
+            }
+
+            const deltaX = camera.x - prevCamX;
+            const deltaY = camera.y - prevCamY;
+
+            const targetParallaxX = Math.max(-55, Math.min(55, dayNightVisualState.parallaxX - deltaX * 0.35));
+            const targetParallaxY = Math.max(-55, Math.min(55, dayNightVisualState.parallaxY - deltaY * 0.35));
+            dayNightVisualState.parallaxX += (targetParallaxX - dayNightVisualState.parallaxX) * Math.min(1, dt * 4);
+            dayNightVisualState.parallaxY += (targetParallaxY - dayNightVisualState.parallaxY) * Math.min(1, dt * 4);
+            dayNightVisualState.parallaxX *= Math.pow(0.88, dt * 10);
+            dayNightVisualState.parallaxY *= Math.pow(0.88, dt * 10);
+
+            const moveAlongLight = (deltaX + deltaY) * 0.035;
+            const targetSpread = Math.max(0.76, Math.min(1.24, 1.0 - moveAlongLight));
+            dayNightVisualState.spreadFactor += (targetSpread - dayNightVisualState.spreadFactor) * Math.min(1, dt * 3.5);
+        }
+
+        function drawGround(time, viewBounds) {
+            ctx.fillStyle = '#365e23';
+            ctx.fillRect(viewBounds.left, viewBounds.top, viewBounds.right - viewBounds.left, viewBounds.bottom - viewBounds.top);
+
+            for (const p of grassPatches) {
+                if (p.x + p.radius < viewBounds.left || p.x - p.radius > viewBounds.right ||
+                    p.y + p.radius < viewBounds.top || p.y - p.radius > viewBounds.bottom) continue;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fillStyle = p.color;
+                ctx.fill();
+            }
+
+            for (const g of grassBlades) {
+                if (g.x < viewBounds.left - 20 || g.x > viewBounds.right + 20 ||
+                    g.y < viewBounds.top - 20 || g.y > viewBounds.bottom + 20) continue;
+                const sway = Math.sin(time * 2.2 + g.phase) * 2.5;
+                ctx.beginPath();
+                ctx.moveTo(g.x, g.y);
+                ctx.lineTo(g.x + sway, g.y - g.height);
+                ctx.strokeStyle = g.color;
+                ctx.lineWidth = 1.6;
+                ctx.stroke();
+            }
+
+            for (const f of flowers) {
+                if (f.x < viewBounds.left - 15 || f.x > viewBounds.right + 15 ||
+                    f.y < viewBounds.top - 15 || f.y > viewBounds.bottom + 15) continue;
+                ctx.beginPath();
+                ctx.arc(f.x, f.y, f.size, 0, Math.PI * 2);
+                ctx.fillStyle = f.color;
+                ctx.fill();
+            }
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.lineWidth = 8;
+            ctx.strokeRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+        }
+
+        function drawStones(viewBounds) {
+            const pad = 60;
+            for (const s of stones) {
+                if (s.x < viewBounds.left - pad || s.x > viewBounds.right + pad ||
+                    s.y < viewBounds.top - pad || s.y > viewBounds.bottom + pad) continue;
+
+                ctx.save();
+                ctx.translate(s.x, s.y);
+
+                ctx.beginPath();
+                s.vertices.forEach((v, idx) => {
+                    if (idx === 0) ctx.moveTo(v.x + 3, v.y + 4);
+                    else ctx.lineTo(v.x + 3, v.y + 4);
+                });
+                ctx.closePath();
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+                ctx.fill();
+
+                ctx.beginPath();
+                s.vertices.forEach((v, idx) => {
+                    if (idx === 0) ctx.moveTo(v.x, v.y);
+                    else ctx.lineTo(v.x, v.y);
+                });
+                ctx.closePath();
+                ctx.fillStyle = s.color;
+                ctx.fill();
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = '#546e7a';
+                ctx.stroke();
+
+                ctx.restore();
+            }
+        }
+
+        function drawBushes(viewBounds) {
+            const pad = 80;
+            for (const bush of bushes) {
+                if (bush.x < viewBounds.left - pad || bush.x > viewBounds.right + pad ||
+                    bush.y < viewBounds.top - pad || bush.y > viewBounds.bottom + pad) continue;
+
+                ctx.save();
+                ctx.translate(bush.x, bush.y);
+
+                ctx.beginPath();
+                ctx.arc(4, 5, bush.radius, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(15, 30, 12, 0.3)';
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(0, 0, bush.radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#2e7d32';
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(-bush.radius * 0.25, -bush.radius * 0.2, bush.radius * 0.68, 0, Math.PI * 2);
+                ctx.fillStyle = '#43a047';
+                ctx.fill();
+
+                for (let i = 0; i < bush.berries; i++) {
+                    const pos = bush.berryOffsets[i];
+                    ctx.beginPath();
+                    ctx.arc(pos.dx, pos.dy, 4.2, 0, Math.PI * 2);
+                    ctx.fillStyle = '#ff1744';
+                    ctx.fill();
+                    ctx.lineWidth = 1.2;
+                    ctx.strokeStyle = '#880e4f';
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.arc(pos.dx - 1.3, pos.dy - 1.3, 1.3, 0, Math.PI * 2);
+                    ctx.fillStyle = '#ffcdd2';
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        function drawPoopPiles(viewBounds) {
+            const pad = 60;
+            for (const p of poopPiles) {
+                if (p.x < viewBounds.left - pad || p.x > viewBounds.right + pad ||
+                    p.y < viewBounds.top - pad || p.y > viewBounds.bottom + pad) continue;
+
+                const fade = Math.min(1, p.life / 8);
+                const s = p.scale || 1;
+                ctx.save();
+                ctx.globalAlpha = Math.max(0.15, fade);
+                ctx.translate(p.x, p.y);
+                ctx.scale(s, s);
+
+                ctx.beginPath();
+                ctx.ellipse(1, 5, 10, 5, 0, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.ellipse(0, 3, 9.5, 4.5, 0, 0, Math.PI * 2);
+                ctx.fillStyle = '#4e342e';
+                ctx.fill();
+                ctx.lineWidth = 1.2;
+                ctx.strokeStyle = '#3e2723';
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.ellipse(0, -1, 7, 3.8, 0, 0, Math.PI * 2);
+                ctx.fillStyle = '#5d4037';
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.ellipse(0, -4.5, 4.2, 3, 0, 0, Math.PI * 2);
+                ctx.fillStyle = '#6d4c41';
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(-1.8, -5.2, 1.2, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255, 235, 215, 0.45)';
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        function drawCrawlingBugs(viewBounds) {
+            const pad = 60;
+            for (const bug of crawlingBugs) {
+                if (bug.x < viewBounds.left - pad || bug.x > viewBounds.right + pad ||
+                    bug.y < viewBounds.top - pad || bug.y > viewBounds.bottom + pad) continue;
+
+                ctx.save();
+                ctx.translate(bug.x, bug.y);
+                ctx.rotate(bug.angle);
+
+                const legSwing = Math.sin(bug.legPhase) * 2.5;
+                ctx.strokeStyle = '#212121';
+                ctx.lineWidth = 1.6;
+                for (let side of [-1, 1]) {
+                    for (let lx of [-4, 0, 4]) {
+                        ctx.beginPath();
+                        ctx.moveTo(lx, 0);
+                        ctx.lineTo(lx + (lx === 0 ? -legSwing : legSwing), side * 8);
+                        ctx.stroke();
+                    }
+                }
+
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 7, 5, 0, 0, Math.PI * 2);
+                ctx.fillStyle = '#4a148c';
+                ctx.fill();
+                ctx.lineWidth = 1.2;
+                ctx.strokeStyle = '#ce93d8';
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(6.5, 0, 3, 0, Math.PI * 2);
+                ctx.fillStyle = '#1a1a1a';
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        function drawTreeBananas(time, viewBounds) {
+            const pad = 120;
+            for (const b of treeBananas) {
+                const t = b.tree;
+                const bx = t.x + b.offsetX;
+                const by = t.y + b.offsetY;
+                if (bx < viewBounds.left - pad || bx > viewBounds.right + pad ||
+                    by < viewBounds.top - pad || by > viewBounds.bottom + pad) continue;
+
+                const swayX = Math.sin(time * 1.8 + t.swayPhase) * 2.5;
+                const swayY = Math.cos(time * 1.5 + t.swayPhase) * 1.5;
+
+                ctx.save();
+                ctx.translate(bx + swayX, by + swayY);
+
+                for (let i = 0; i < 2; i++) {
+                    ctx.save();
+                    ctx.rotate(i * 0.45 - 0.2);
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 9, 0.2, Math.PI - 0.2);
+                    ctx.lineWidth = 4.5;
+                    ctx.lineCap = 'round';
+                    ctx.strokeStyle = '#fdd835';
+                    ctx.stroke();
+
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeStyle = '#f57f17';
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        function drawTrees(time, viewBounds) {
+            const pad = 120;
+            for (const t of trees) {
+                if (t.x < viewBounds.left - pad || t.x > viewBounds.right + pad ||
+                    t.y < viewBounds.top - pad || t.y > viewBounds.bottom + pad) continue;
+
+                const swayX = Math.sin(time * 1.8 + t.swayPhase) * 2.5;
+                const swayY = Math.cos(time * 1.5 + t.swayPhase) * 1.5;
+
+                ctx.save();
+                ctx.translate(t.x, t.y);
+
+                ctx.beginPath();
+                ctx.arc(10, 12, t.radius * 0.96, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(12, 24, 10, 0.34)';
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(0, 0, t.radius * 0.24, 0, Math.PI * 2);
+                ctx.fillStyle = '#4e342e';
+                ctx.fill();
+
+                ctx.translate(swayX, swayY);
+                ctx.beginPath();
+                ctx.arc(0, 0, t.radius, 0, Math.PI * 2);
+                ctx.fillStyle = t.colors[0];
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(-t.radius * 0.18, -t.radius * 0.18, t.radius * 0.76, 0, Math.PI * 2);
+                ctx.fillStyle = t.colors[1];
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(-t.radius * 0.26, -t.radius * 0.26, t.radius * 0.45, 0, Math.PI * 2);
+                ctx.fillStyle = t.colors[2];
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        function drawCaves(viewBounds) {
+            const pad = 110;
+            for (const cave of caves) {
+                if (cave.x < viewBounds.left - pad || cave.x > viewBounds.right + pad ||
+                    cave.y < viewBounds.top - pad || cave.y > viewBounds.bottom + pad) continue;
+
+                ctx.save();
+                ctx.translate(cave.x, cave.y);
+
+                ctx.save();
+                ctx.rotate(cave.exitAngle);
+                const exitGrad = ctx.createLinearGradient(0, 0, cave.radius + 38, 0);
+                exitGrad.addColorStop(0, 'rgba(38, 50, 56, 0.7)');
+                exitGrad.addColorStop(1, 'rgba(78, 95, 58, 0)');
+                ctx.fillStyle = exitGrad;
+                ctx.beginPath();
+                ctx.moveTo(0, -24);
+                ctx.lineTo(cave.radius + 38, -34);
+                ctx.lineTo(cave.radius + 38, 34);
+                ctx.lineTo(0, 24);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+
+                const holeGrad = ctx.createRadialGradient(
+                    -Math.cos(cave.exitAngle) * 10,
+                    -Math.sin(cave.exitAngle) * 10,
+                    6,
+                    0,
+                    0,
+                    cave.radius
+                );
+                holeGrad.addColorStop(0, '#07090b');
+                holeGrad.addColorStop(0.75, '#161c20');
+                holeGrad.addColorStop(1, '#263238');
+
+                ctx.beginPath();
+                ctx.arc(0, 0, cave.radius, 0, Math.PI * 2);
+                ctx.fillStyle = holeGrad;
+                ctx.fill();
+
+                for (const rock of cave.rockRing) {
+                    ctx.beginPath();
+                    ctx.arc(rock.x + 2, rock.y + 3, rock.r, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+                    ctx.fill();
+
+                    ctx.beginPath();
+                    ctx.arc(rock.x, rock.y, rock.r, 0, Math.PI * 2);
+                    ctx.fillStyle = rock.color;
+                    ctx.fill();
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeStyle = '#263238';
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        function drawCaveVisionCone() {
+            if (caveOverlayAlpha <= 0.01 || !monkey) return;
+
+            const cave = activeCave || caves.reduce((best, c) => {
+                const d = Math.hypot(monkey.x - c.x, monkey.y - c.y);
+                return !best || d < best.d ? { cave: c, d } : best;
+            }, null)?.cave;
+            if (!cave) return;
+
+            const screenCaveX = canvas.width / 2 + (cave.x - camera.x) * camera.zoom;
+            const screenCaveY = canvas.height / 2 + (cave.y - camera.y) * camera.zoom;
+            const screenRadius = cave.radius * camera.zoom;
+            const coneLen = Math.max(canvas.width, canvas.height) * 0.85;
+            const halfConeAngle = 0.44;
+
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, caveOverlayAlpha);
+
+            const maskCanvas = document.createElement('canvas');
+            maskCanvas.width = canvas.width;
+            maskCanvas.height = canvas.height;
+            const mCtx = maskCanvas.getContext('2d');
+
+            mCtx.fillStyle = '#000000';
+            mCtx.fillRect(0, 0, maskCanvas.width, maskCanvas.height);
+
+            mCtx.globalCompositeOperation = 'destination-out';
+
+            const caveInnerGrad = mCtx.createRadialGradient(
+                screenCaveX,
+                screenCaveY,
+                screenRadius * 0.25,
+                screenCaveX,
+                screenCaveY,
+                screenRadius * 1.15
+            );
+            caveInnerGrad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+            caveInnerGrad.addColorStop(0.75, 'rgba(0, 0, 0, 0.92)');
+            caveInnerGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            mCtx.fillStyle = caveInnerGrad;
+            mCtx.beginPath();
+            mCtx.arc(screenCaveX, screenCaveY, screenRadius * 1.15, 0, Math.PI * 2);
+            mCtx.fill();
+
+            const a1 = cave.exitAngle - halfConeAngle;
+            const a2 = cave.exitAngle + halfConeAngle;
+            const startOffset = screenRadius * 0.45;
+            const sx = screenCaveX + Math.cos(cave.exitAngle) * startOffset;
+            const sy = screenCaveY + Math.sin(cave.exitAngle) * startOffset;
+            const ex = screenCaveX + Math.cos(cave.exitAngle) * coneLen;
+            const ey = screenCaveY + Math.sin(cave.exitAngle) * coneLen;
+
+            const coneGrad = mCtx.createLinearGradient(sx, sy, ex, ey);
+            coneGrad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+            coneGrad.addColorStop(0.45, 'rgba(0, 0, 0, 0.92)');
+            coneGrad.addColorStop(0.8, 'rgba(0, 0, 0, 0.42)');
+            coneGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+            mCtx.save();
+            if (typeof mCtx.filter !== 'undefined') {
+                mCtx.filter = 'blur(14px)';
+            }
+            mCtx.fillStyle = coneGrad;
+            mCtx.beginPath();
+            mCtx.moveTo(
+                screenCaveX + Math.cos(cave.exitAngle - Math.PI / 2) * (screenRadius * 0.55),
+                screenCaveY + Math.sin(cave.exitAngle - Math.PI / 2) * (screenRadius * 0.55)
+            );
+            mCtx.lineTo(
+                screenCaveX + Math.cos(cave.exitAngle + Math.PI / 2) * (screenRadius * 0.55),
+                screenCaveY + Math.sin(cave.exitAngle + Math.PI / 2) * (screenRadius * 0.55)
+            );
+            mCtx.lineTo(
+                screenCaveX + Math.cos(a2) * coneLen,
+                screenCaveY + Math.sin(a2) * coneLen
+            );
+            mCtx.lineTo(
+                screenCaveX + Math.cos(a1) * coneLen,
+                screenCaveY + Math.sin(a1) * coneLen
+            );
+            mCtx.closePath();
+            mCtx.fill();
+            mCtx.restore();
+
+            ctx.drawImage(maskCanvas, 0, 0);
+            ctx.restore();
+        }
+
+        function drawSingleMonkey(m, time, options = {}) {
+            if (!m || m.hp <= 0) return;
+
+            const {
+                furColor = '#6d4c41',
+                bellyColor = '#a1887f',
+                faceColor = '#ffcc80',
+                label = '',
+                isSleeping = false
+            } = options;
+
+            const scale = m.scale || 1;
+            const tailWag = isSleeping ? Math.sin(time * 1.4 + m.walkCycle) * 0.08 : Math.sin(time * 6 + m.walkCycle) * 0.35;
+            const legSwing = m.isMoving ? Math.sin(m.walkCycle) * 5 : 0;
+            const armSwing = m.isMoving ? Math.cos(m.walkCycle) * 4.5 : 0;
+            const punchReach = m.attackTimer > 0 ? Math.sin((m.attackTimer / 0.25) * Math.PI) * 16 : 0;
+            const punchSwing = m.attackTimer > 0 ? Math.sin((m.attackTimer / 0.25) * Math.PI * 2) * 0.55 : 0;
+
+            ctx.save();
+            ctx.translate(m.x, m.y);
+
+            const barW = 38 * scale;
+            const barH = 5;
+            const barY = -28 * scale;
+            const hpRatio = Math.max(0, m.hp / m.maxHp);
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+            ctx.fillRect(-barW / 2 - 1, barY - 1, barW + 2, barH + 2);
+
+            ctx.fillStyle = hpRatio > 0.5 ? '#66bb6a' : (hpRatio > 0.25 ? '#ffa726' : '#ef5350');
+            ctx.fillRect(-barW / 2, barY, barW * hpRatio, barH);
+
+            if (label) {
+                ctx.font = 'bold 12px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#ffffff';
+                ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+                ctx.lineWidth = 3;
+                ctx.strokeText(label, 0, barY - 5);
+                ctx.fillText(label, 0, barY - 5);
+            }
+
+            if (isSleeping) {
+                const zFloat = Math.sin(time * 2.2 + m.walkCycle) * 4;
+                ctx.font = 'bold 13px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#b3e5fc';
+                ctx.strokeStyle = 'rgba(10, 20, 40, 0.85)';
+                ctx.lineWidth = 3;
+                ctx.strokeText('zZz', 10 * scale, barY - 8 + zFloat);
+                ctx.fillText('zZz', 10 * scale, barY - 8 + zFloat);
+            }
+
+            ctx.scale(scale, scale);
+            ctx.rotate(m.angle);
+
+            ctx.beginPath();
+            ctx.ellipse(2, 4, 17, 13, 0, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+            ctx.fill();
+
+            ctx.save();
+            ctx.rotate(tailWag);
+            ctx.beginPath();
+            ctx.moveTo(-12, 0);
+            ctx.bezierCurveTo(-24, -8, -32, 8, -38, -2);
+            ctx.lineWidth = 4;
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = furColor;
+            ctx.stroke();
+            ctx.restore();
+
+            ctx.fillStyle = faceColor;
+            ctx.beginPath();
+            ctx.arc(-6 + legSwing, -11, 4.2, 0, Math.PI * 2);
+            ctx.arc(-6 - legSwing, 11, 4.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.save();
+            ctx.translate(8, -12);
+            ctx.rotate(-punchSwing * 0.7);
+            ctx.beginPath();
+            ctx.arc(armSwing * 0.4 + punchReach * 0.75, 0, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            ctx.save();
+            ctx.translate(8, 12);
+            ctx.rotate(punchSwing);
+            ctx.beginPath();
+            ctx.arc(-armSwing * 0.4 + punchReach, 0, 4.8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 14, 11, 0, 0, Math.PI * 2);
+            ctx.fillStyle = m.hurtTimer > 0 ? '#ff5252' : furColor;
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.ellipse(-1, 0, 8, 6.5, 0, 0, Math.PI * 2);
+            ctx.fillStyle = bellyColor;
+            ctx.fill();
+
+            ctx.fillStyle = faceColor;
+            ctx.beginPath();
+            ctx.arc(9, -11, 4.5, 0, Math.PI * 2);
+            ctx.arc(9, 11, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(10, 0, 9.5, 0, Math.PI * 2);
+            ctx.fillStyle = m.hurtTimer > 0 ? '#ff8a80' : furColor;
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.ellipse(13.5, 0, 5.5, 6.5, 0, 0, Math.PI * 2);
+            ctx.fillStyle = faceColor;
+            ctx.fill();
+
+            ctx.fillStyle = '#1b1b1b';
+            if (isSleeping) {
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(11.5, -3.5);
+                ctx.lineTo(14.5, -2.5);
+                ctx.moveTo(11.5, 3.5);
+                ctx.lineTo(14.5, 2.5);
+                ctx.stroke();
+            } else {
+                ctx.beginPath();
+                ctx.arc(13, -3, 1.5, 0, Math.PI * 2);
+                ctx.arc(13, 3, 1.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.restore();
+        }
+
+        function drawMonkeys(time) {
+            const nightNow = isNightTime();
+            for (const wm of wildMonkeys) {
+                const sleeping = nightNow && !wm.nightAwakeChase && !wm.aggro;
+                drawSingleMonkey(wm, time, {
+                    furColor: wm.aggro ? '#5d2a2a' : (sleeping ? '#5a463e' : '#795548'),
+                    bellyColor: '#a1887f',
+                    faceColor: '#ffe0b2',
+                    isSleeping: sleeping
+                });
+
+                if (wm.speechText && wm.speechTimer > 0 && (!nightNow || wm.nightAwakeChase)) {
+                    const fade = Math.min(1, wm.speechTimer * 2);
+                    const scale = wm.scale || 1;
+                    const bubbleY = wm.y - 44 * scale;
+
+                    ctx.save();
+                    ctx.globalAlpha = fade;
+                    ctx.font = 'bold 12px sans-serif';
+                    const textWidth = ctx.measureText(wm.speechText).width;
+                    const padX = 9;
+                    const boxW = textWidth + padX * 2;
+                    const boxH = 22;
+
+                    ctx.fillStyle = 'rgba(20, 26, 18, 0.88)';
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    if (ctx.roundRect) {
+                        ctx.roundRect(wm.x - boxW / 2, bubbleY - boxH / 2, boxW, boxH, 9);
+                    } else {
+                        ctx.rect(wm.x - boxW / 2, bubbleY - boxH / 2, boxW, boxH);
+                    }
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.moveTo(wm.x - 4, bubbleY + boxH / 2);
+                    ctx.lineTo(wm.x + 4, bubbleY + boxH / 2);
+                    ctx.lineTo(wm.x, bubbleY + boxH / 2 + 5);
+                    ctx.closePath();
+                    ctx.fillStyle = 'rgba(20, 26, 18, 0.88)';
+                    ctx.fill();
+
+                    ctx.fillStyle = '#fff9c4';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(wm.speechText, wm.x, bubbleY + 0.5);
+                    ctx.restore();
+                }
+            }
+
+            for (const ally of allyMonkeys) {
+                drawSingleMonkey(ally, time, {
+                    furColor: '#8d6e63',
+                    bellyColor: '#d7ccc8',
+                    faceColor: '#ffe0b2',
+                    label: ally.name,
+                    isSleeping: nightNow
+                });
+            }
+
+            drawSingleMonkey(monkey, time, {
+                furColor: '#5d4037',
+                bellyColor: '#8d6e63',
+                faceColor: '#ffcc80'
+            });
+
+            for (const ft of floatingTexts) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, ft.alpha);
+                ctx.font = `bold ${ft.fontSize}px sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.fillStyle = ft.color;
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)';
+                ctx.lineWidth = 3;
+                ctx.strokeText(ft.text, ft.x, ft.y);
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            }
+
+            drawToiletJoeAndEscorts(time);
+
+            for (const hp of heartParticles) {
+                if (hp.timer < hp.delay) continue;
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, hp.alpha);
+                ctx.font = '22px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('❤️', hp.x, hp.y);
+                ctx.restore();
+            }
+        }
+
+        function drawMinimap() {
+            const mw = minimapCanvas.width;
+            const mh = minimapCanvas.height;
+            const sx = mw / WORLD_WIDTH;
+            const sy = mh / WORLD_HEIGHT;
+
+            minimapCtx.fillStyle = '#2d501e';
+            minimapCtx.fillRect(0, 0, mw, mh);
+
+            minimapCtx.fillStyle = '#1b4319';
+            for (const t of trees) {
+                minimapCtx.beginPath();
+                minimapCtx.arc(t.x * sx, t.y * sy, 1.8, 0, Math.PI * 2);
+                minimapCtx.fill();
+            }
+
+            for (const cave of caves) {
+                minimapCtx.fillStyle = '#263238';
+                minimapCtx.strokeStyle = '#90a4ae';
+                minimapCtx.lineWidth = 1;
+                minimapCtx.beginPath();
+                minimapCtx.arc(cave.x * sx, cave.y * sy, 2.8, 0, Math.PI * 2);
+                minimapCtx.fill();
+                minimapCtx.stroke();
+            }
+
+            for (const wm of wildMonkeys) {
+                minimapCtx.fillStyle = wm.aggro ? '#ff1744' : '#ffb74d';
+                minimapCtx.beginPath();
+                minimapCtx.arc(wm.x * sx, wm.y * sy, 2.5, 0, Math.PI * 2);
+                minimapCtx.fill();
+            }
+
+            minimapCtx.fillStyle = '#69f0ae';
+            for (const ally of allyMonkeys) {
+                minimapCtx.beginPath();
+                minimapCtx.arc(ally.x * sx, ally.y * sy, 2.4, 0, Math.PI * 2);
+                minimapCtx.fill();
+            }
+
+            if (toiletJoeState.active && toiletJoeState.joe) {
+                minimapCtx.fillStyle = '#ffeb3b';
+                minimapCtx.beginPath();
+                minimapCtx.arc(toiletJoeState.joe.x * sx, toiletJoeState.joe.y * sy, 3.8, 0, Math.PI * 2);
+                minimapCtx.fill();
+            }
+
+            if (monkey && monkey.hp > 0) {
+                minimapCtx.fillStyle = '#ffffff';
+                minimapCtx.beginPath();
+                minimapCtx.arc(monkey.x * sx, monkey.y * sy, 3.2, 0, Math.PI * 2);
+                minimapCtx.fill();
+            }
+
+            const viewW = (canvas.width / camera.zoom) * sx;
+            const viewH = (canvas.height / camera.zoom) * sy;
+            const viewX = (camera.x * sx) - viewW / 2;
+            const viewY = (camera.y * sy) - viewH / 2;
+
+            minimapCtx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+            minimapCtx.lineWidth = 1.2;
+            minimapCtx.strokeRect(viewX, viewY, viewW, viewH);
+        }
+
+        let lastTimestamp = performance.now();
+        function gameLoop(timestamp) {
+            const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+            lastTimestamp = timestamp;
+            const time = timestamp / 1000;
+
+            try {
+                updateDayNightCycle(dt);
+                updateCamera(dt);
+                updatePlayerMonkey(dt);
+                updateToiletJoeSystem(dt);
+                updateCaveState(dt);
+                updatePoopPiles(dt);
+                updateOtherMonkeysWalkSound();
+                updateFoodSourcesAndProximity(dt);
+                updateFoodSystem(dt);
+                updateLowHpEffects(dt);
+
+                if (globalMonkeyRemarkCooldown > 0) {
+                    globalMonkeyRemarkCooldown = Math.max(0, globalMonkeyRemarkCooldown - dt);
+                }
+                if (wildMonkeys.length < TARGET_WILD_MONKEYS) {
+                    wildRespawnTimer += dt;
+                    if (wildRespawnTimer >= 7.5) {
+                        wildRespawnTimer = 0;
+                        wildMonkeys.push(createWildMonkey(true));
+                    }
+                } else {
+                    wildRespawnTimer = 0;
+                }
+
+                for (const wm of wildMonkeys) {
+                    updateSingleMonkey(wm, dt);
+                }
+                updateAllyMonkeys(dt);
+                updateFloatingTexts(dt);
+
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                ctx.save();
+                ctx.translate(canvas.width / 2, canvas.height / 2);
+                ctx.scale(camera.zoom, camera.zoom);
+                ctx.translate(-camera.x, -camera.y);
+
+                const halfW = (canvas.width / 2) / camera.zoom;
+                const halfH = (canvas.height / 2) / camera.zoom;
+                const viewBounds = {
+                    left: camera.x - halfW,
+                    right: camera.x + halfW,
+                    top: camera.y - halfH,
+                    bottom: camera.y + halfH
+                };
+
+                drawGround(time, viewBounds);
+                drawStones(viewBounds);
+                drawCaves(viewBounds);
+                drawBushes(viewBounds);
+                drawPoopPiles(viewBounds);
+                drawCrawlingBugs(viewBounds);
+                drawTrees(time, viewBounds);
+                drawTreeBananas(time, viewBounds);
+                drawMonkeys(time);
+
+                ctx.restore();
+
+                drawScreenSunbeams(time);
+                drawCaveVisionCone();
+                drawMinimap();
+            } catch (err) {
+                console.error('Ошибка в игровом цикле:', err);
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        window.addEventListener('keydown', (e) => {
+            startForestSound();
+            keys[e.code] = true;
+            if (e.code === 'Space') {
+                e.preventDefault();
+                performPlayerAttack();
+            }
+            if (e.code === 'KeyE' && nearestFoodAction) {
+                e.preventDefault();
+                consumeNearestFood();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        canvas.addEventListener('mousedown', (e) => {
+            startForestSound();
+            isDraggingMap = true;
+            dragStartX = e.clientX;
+            dragStartY = e.clientY;
+            cameraStartX = camera.x;
+            cameraStartY = camera.y;
+        });
+
+        window.addEventListener('pointerdown', startForestSound, { passive: true });
+        window.addEventListener('touchstart', startForestSound, { passive: true });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isDraggingMap) return;
+            camera.x = cameraStartX - (e.clientX - dragStartX) / camera.zoom;
+            camera.y = cameraStartY - (e.clientY - dragStartY) / camera.zoom;
+        });
+
+        window.addEventListener('mouseup', () => {
+            isDraggingMap = false;
+        });
+
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const factor = e.deltaY < 0 ? 1.1 : 0.9;
+            camera.zoom = Math.max(camera.minZoom, Math.min(camera.maxZoom, camera.zoom * factor));
+        }, { passive: false });
+
+        function updateJoystickFromClient(clientX, clientY) {
+            const rect = joystickZone.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            let dx = clientX - centerX;
+            let dy = clientY - centerY;
+            const dist = Math.hypot(dx, dy);
+
+            if (dist > joystick.maxRadius) {
+                dx = (dx / dist) * joystick.maxRadius;
+                dy = (dy / dist) * joystick.maxRadius;
+            }
+
+            joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+            joystick.dx = dx / joystick.maxRadius;
+            joystick.dy = dy / joystick.maxRadius;
+        }
+
+        function resetJoystick() {
+            joystick.active = false;
+            joystick.touchId = null;
+            joystick.dx = 0;
+            joystick.dy = 0;
+            joystickKnob.style.transform = 'translate(0px, 0px)';
+        }
+
+        joystickZone.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            startForestSound();
+            const touch = e.changedTouches[0];
+            joystick.active = true;
+            joystick.touchId = touch.identifier;
+            updateJoystickFromClient(touch.clientX, touch.clientY);
+        }, { passive: false });
+
+        joystickZone.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            for (const touch of e.changedTouches) {
+                if (touch.identifier === joystick.touchId) {
+                    updateJoystickFromClient(touch.clientX, touch.clientY);
+                }
+            }
+        }, { passive: false });
+
+        joystickZone.addEventListener('touchend', (e) => {
+            for (const touch of e.changedTouches) {
+                if (touch.identifier === joystick.touchId) {
+                    resetJoystick();
+                }
+            }
+        });
+
+        joystickZone.addEventListener('touchcancel', resetJoystick);
+
+        const zoomInBtn = document.getElementById('zoomInBtn');
+        const zoomOutBtn = document.getElementById('zoomOutBtn');
+        const centerCamBtn = document.getElementById('centerCamBtn');
+
+        function adjustZoom(factor) {
+            camera.zoom = Math.max(camera.minZoom, Math.min(camera.maxZoom, camera.zoom * factor));
+        }
+
+        zoomInBtn.addEventListener('click', (e) => { e.stopPropagation(); startForestSound(); adjustZoom(1.18); });
+        zoomOutBtn.addEventListener('click', (e) => { e.stopPropagation(); startForestSound(); adjustZoom(0.84); });
+        centerCamBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            startForestSound();
+            isDraggingMap = false;
+            camera.zoom = 1;
+            if (monkey) {
+                camera.x = monkey.x;
+                camera.y = monkey.y;
+            }
+        });
+
+        let pinchStartDist = null;
+        let pinchStartZoom = 1;
+        let singleTouchDrag = false;
+
+        canvas.addEventListener('touchstart', (e) => {
+            startForestSound();
+            if (e.touches.length === 2) {
+                e.preventDefault();
+                singleTouchDrag = false;
+                isDraggingMap = false;
+                pinchStartDist = Math.hypot(
+                    e.touches[0].clientX - e.touches[1].clientX,
+                    e.touches[0].clientY - e.touches[1].clientY
+                );
+                pinchStartZoom = camera.zoom;
+            } else if (e.touches.length === 1) {
+                const t = e.touches[0];
+                singleTouchDrag = true;
+                isDraggingMap = true;
+                dragStartX = t.clientX;
+                dragStartY = t.clientY;
+                cameraStartX = camera.x;
+                cameraStartY = camera.y;
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 2 && pinchStartDist) {
+                e.preventDefault();
+                const dist = Math.hypot(
+                    e.touches[0].clientX - e.touches[1].clientX,
+                    e.touches[0].clientY - e.touches[1].clientY
+                );
+                if (pinchStartDist > 0) {
+                    camera.zoom = Math.max(
+                        camera.minZoom,
+                        Math.min(camera.maxZoom, pinchStartZoom * (dist / pinchStartDist))
+                    );
+                }
+            } else if (e.touches.length === 1 && singleTouchDrag && isDraggingMap) {
+                const t = e.touches[0];
+                camera.x = cameraStartX - (t.clientX - dragStartX) / camera.zoom;
+                camera.y = cameraStartY - (t.clientY - dragStartY) / camera.zoom;
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchend', (e) => {
+            if (e.touches.length < 2) {
+                pinchStartDist = null;
+            }
+            if (e.touches.length === 0) {
+                singleTouchDrag = false;
+                isDraggingMap = false;
+            }
+        });
+
+        minimapCanvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            startForestSound();
+            const touch = e.changedTouches[0];
+            const rect = minimapCanvas.getBoundingClientRect();
+            const rx = (touch.clientX - rect.left) / rect.width;
+            const ry = (touch.clientY - rect.top) / rect.height;
+            isDraggingMap = true;
+            camera.x = Math.max(0, Math.min(WORLD_WIDTH, rx * WORLD_WIDTH));
+            camera.y = Math.max(0, Math.min(WORLD_HEIGHT, ry * WORLD_HEIGHT));
+        }, { passive: false });
+
+        minimapCanvas.addEventListener('click', (e) => {
+            startForestSound();
+            const rect = minimapCanvas.getBoundingClientRect();
+            const rx = (e.clientX - rect.left) / rect.width;
+            const ry = (e.clientY - rect.top) / rect.height;
+            camera.x = Math.max(0, Math.min(WORLD_WIDTH, rx * WORLD_WIDTH));
+            camera.y = Math.max(0, Math.min(WORLD_HEIGHT, ry * WORLD_HEIGHT));
+        });
+
+        window.onload = function () {
+            resizeCanvas();
+            generateWorld();
+            initAtmosphericMotes();
+            spawnMonkey();
+            spawnWildMonkeys();
+            updateDayHud();
+            startForestSound();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
